@@ -176,6 +176,7 @@ class Engine(Actions):
             "health": arr.health() if enabled("service_health") else [],
             "items": [],
             "files": [],
+            "movie_files": [],
             "missing": [],
             "below_cutoff": [],
             "blocklist": [],
@@ -234,6 +235,10 @@ class Engine(Actions):
         if deep and arr.kind == "sonarr" and needs_files and ctx["items"]:
             ids = [i["id"] for i in ctx["items"] if i.get("id")]
             safe("episode files", lambda: arr.files(ids), "files")
+        if deep and arr.kind == "radarr" and enabled("file_scores_below_release"):
+            ids = [i["id"] for i in ctx["items"] if i.get("movieFile")]
+            if ids:
+                safe("movie files", lambda: arr.movie_files(ids), "movie_files")
         return ctx
 
     # -- shared state ----------------------------------------------------------

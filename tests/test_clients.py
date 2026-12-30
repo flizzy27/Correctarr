@@ -480,3 +480,20 @@ def test_the_version_is_noted_from_the_header(wire):
     arr = radarr()
     arr.health()
     assert arr.observed.major == 6
+
+
+def test_movie_files_are_read_in_blocks_and_a_failed_block_is_skipped(wire):
+    asked = []
+
+    def answer(request):
+        ids = request.url.params.get_list("movieId")
+        asked.append(len(ids))
+        if len(asked) == 2:
+            return httpx.Response(500)
+        return httpx.Response(200, json=[{"movieId": int(i)} for i in ids])
+
+    wire(answer)
+    found = radarr().movie_files(list(range(1, 121)))
+    assert asked == [50, 50, 20]
+    assert [f["movieId"] for f in found] == [*range(1, 51), *range(101, 121)]
+

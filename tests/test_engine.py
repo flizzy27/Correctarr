@@ -1037,3 +1037,15 @@ def test_a_box_set_below_the_confidence_is_only_reported(engine, monkeypatch):
     engine.run()
     assert service.removed == [], "not sure enough to throw a download away"
     assert finding.data["_held"] == "policy.not_confident_enough"
+
+
+@pytest.mark.parametrize("deep, on, expected", [
+    (True, True, [{"movieId": 1}]), (False, True, []), (True, False, [])])
+def test_movie_files_are_fetched_only_for_the_rule_on_a_full_pass(
+        engine, deep, on, expected):
+    arr = FakeArr()
+    arr.items = lambda: [{"id": 1, "movieFile": {"id": 7}}, {"id": 2}]
+    arr.movie_files = lambda ids: [{"movieId": i} for i in ids]
+    cfg = engine.config()
+    cfg["rules"] = {"file_scores_below_release": {"enabled": on}}
+    assert engine._service_context(arr, cfg, deep)["movie_files"] == expected

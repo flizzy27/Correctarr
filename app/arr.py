@@ -329,6 +329,9 @@ class Arr:
         Radarr carries each movie's file inline in the movie list, which is
         where the library rules read it from, so this is only ever asked on
         Sonarr's behalf. It still works on Radarr, one movie at a time.
+
+        The inline file lacks ``customFormatScore`` and ``customFormats``; for
+        those see :meth:`movie_files`.
         """
         out = []
         key = "movieId" if self.kind == "radarr" else "seriesId"
@@ -346,6 +349,21 @@ class Arr:
         if failures > 1:
             log.warning("File lookup failed for %d of %d items",
                         failures, len(item_ids))
+        return out
+
+    def movie_files(self, movie_ids: list[int]) -> list[dict]:
+        """Radarr's file records, with the custom formats the movie list omits.
+
+        ``movieId`` can be repeated, so a library is read in blocks. A block
+        that fails is left out; the others still count.
+        """
+        out: list[dict] = []
+        for start in range(0, len(movie_ids), 50):
+            try:
+                out += self._call("GET", "moviefile", params={
+                    "movieId": movie_ids[start:start + 50]}) or []
+            except ArrError as e:
+                log.warning("Movie file lookup failed on %s: %s", self.name, e)
         return out
 
     # -- quality profiles and custom formats -----------------------------------

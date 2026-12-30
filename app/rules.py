@@ -1804,9 +1804,13 @@ def check_file_scores_below_release(arr: Arr, ctx: dict,
     answerable = {name for name, f in formats.items() if checkable(f)}
     state = zlib.crc32(json.dumps(ctx.get("formats") or [],
                                   sort_keys=True).encode())
+    # Radarr's movie list carries each file without its score and formats.
+    full = {f.get("movieId"): f for f in ctx.get("movie_files") or []}
     findings = []
     series: dict[tuple, list[tuple]] = {}
     for item, file_info, label in _library_files(arr, ctx):
+        if item.get("movieFile"):
+            file_info = full.get(item.get("id"), file_info)
         profile = profiles.get(item.get("qualityProfileId"))
         release = file_info.get("sceneName")
         score = file_info.get("customFormatScore")

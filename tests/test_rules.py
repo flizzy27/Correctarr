@@ -1102,7 +1102,8 @@ def _forget_parsed_releases():
 
 def season_ctx(episodes):
     ctx = loop_ctx(0, [])
-    movie_file = ctx["items"][0].pop("movieFile")
+    del ctx["items"][0]["movieFile"]
+    movie_file = ctx.pop("movie_files")[0]
     ctx["files"] = [{**movie_file, "seriesId": 1, "sceneName": f"X.S01E{n:02}.TrueHD",
                      "relativePath": f"X S01E{n:02}.mkv"}
                     for n in range(1, episodes + 1)]
@@ -1130,10 +1131,13 @@ def test_a_release_is_parsed_once_until_the_formats_change():
 
 
 def loop_ctx(score, in_file, release="X.2018.TrueHD.1080p"):
+    """Shaped like Radarr: the movie list carries the file without its score
+    and formats, only ``moviefile`` has those."""
+    listed = {"id": 7, "movieId": 1, "sceneName": release}
     return {"profiles": [LOOP_PROFILE], "formats": LOOP_FORMATS, "items": [{
-        "id": 1, "title": "X", "qualityProfileId": 1, "movieFile": {
-            "sceneName": release, "customFormatScore": score,
-            "customFormats": [{"name": n} for n in in_file]}}]}
+        "id": 1, "title": "X", "qualityProfileId": 1, "movieFile": listed}],
+        "movie_files": [{**listed, "customFormatScore": score,
+                         "customFormats": [{"name": n} for n in in_file]}]}
 
 
 def test_a_file_scoring_below_its_release_names_what_differs():
@@ -1147,8 +1151,8 @@ def test_a_file_scoring_below_its_release_names_what_differs():
 
 def test_a_file_scoring_below_its_release_is_found_on_a_series_too():
     ctx = loop_ctx(0, [])
-    movie_file = ctx["items"][0].pop("movieFile")
-    ctx["files"] = [{**movie_file, "seriesId": 1}]
+    del ctx["items"][0]["movieFile"]
+    ctx["files"] = [{**ctx.pop("movie_files")[0], "seriesId": 1}]
     found = rules.check_file_scores_below_release(
         ParsingArr(["TrueHD"], kind="sonarr"), ctx, config())
     assert len(found) == 1
