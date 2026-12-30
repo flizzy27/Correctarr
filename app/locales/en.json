@@ -679,6 +679,11 @@
   "finding": {
     "grab_loop_repeat": "{release} was imported {count} times from separate downloads within {days} days. The service keeps taking the same release for an upgrade.",
     "file_scores_below_release": "The file scores {file}, the release it came from {release}, so the same release counts as an upgrade. Missing from the file: {missing}. Only on the file: {added}.",
+    "file_scores_below_release_missing": "The file scores {file}, the release it came from {release}, so the same release counts as an upgrade. Missing from the file: {missing}.",
+    "file_scores_below_release_added": "The file scores {file}, the release it came from {release}, so the same release counts as an upgrade. Only on the file: {added}.",
+    "file_scores_below_release_series": "Episode files that score lower than their releases, so those count as upgrades: {episodes}, for example {example}. Missing from the file: {missing}. Only on the file: {added}.",
+    "file_scores_below_release_series_missing": "Episode files that score lower than their releases, so those count as upgrades: {episodes}, for example {example}. Missing from the file: {missing}.",
+    "file_scores_below_release_series_added": "Episode files that score lower than their releases, so those count as upgrades: {episodes}, for example {example}. Only on the file: {added}.",
     "size_penalty_loop": "“{format}” takes {score} points from any file of {gb} GB or smaller. A release name carries no size, so such a file always scores below its release and is fetched again. Minimum sizes belong in the quality definitions.",
     "wrong_year": "The release says {found}, but the title is from {expected}. That is a different item.",
     "wrong_title": "The release name resembles none of the {count} known titles for this item (best match {percent}). Probably matched to the wrong thing.",

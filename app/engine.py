@@ -1095,6 +1095,7 @@ def _dedup_key(finding: Finding) -> str:
     # The release of an unreadable file is only there to blocklist it by; the
     # file is what the finding is about.
     identifier = (finding.rule == "unreadable_file" and finding.data.get("file")
+                  or finding.data.get("group")
                   or finding.data.get("release") or finding.data.get("file")
                   or finding.data.get("path") or finding.data.get("indexer")
                   or finding.data.get("nzo_id"))

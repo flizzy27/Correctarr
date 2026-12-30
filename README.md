@@ -111,7 +111,7 @@ folder holding one for removal.
 | `missing_audio_language` | Existing file lacks the wanted audio language | Report only |
 | `unreadable_file` | File cannot be read | Report only |
 | `below_profile` | Existing file would be blocked today | Report only |
-| `file_scores_below_release` | The file scores lower than its own release, so that release counts as an upgrade | Report only |
+| `file_scores_below_release` | The file scores lower than its own release, so that release counts as an upgrade. Series get one line per show and cause | Report only |
 | `missing_items` | Monitored and released, but no file | Report only |
 | `cutoff_unmet` | Present, but below the quality that was asked for | Report only |
 | `season_gaps` | A season that is only partly there *(Sonarr)* | Report only |

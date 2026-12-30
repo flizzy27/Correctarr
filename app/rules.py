@@ -27,6 +27,7 @@ English and in German without this file knowing either language.
 from __future__ import annotations
 
 import difflib
+import json
 import logging
 import os
 import re
@@ -1754,6 +1755,32 @@ def check_below_profile(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     return findings
 
 
+#: What a service made of a release name, ``(title id, format names)``, kept
+#: across passes so that each name is asked about once. The key carries the
+#: state of the custom formats, so a changed format asks again.
+PARSED: dict[tuple, tuple[int | None, frozenset[str]]] = {}
+PARSED_MOST = 5000
+
+
+def _parsed(arr: Arr, release: str, state: int) -> tuple | None:
+    """``None`` when there is no answer; that is not remembered."""
+    key = (getattr(arr, "service_id", None) or arr.kind, release, state)
+    if key not in PARSED:
+        try:
+            answer = arr.parse(release)
+        except ArrError as e:
+            log.warning("Could not parse %s on %s: %s", release, arr.name, e)
+            return None
+        if "customFormats" not in answer:
+            return None
+        if len(PARSED) >= PARSED_MOST:
+            del PARSED[next(iter(PARSED))]
+        owner = answer.get("movie") or answer.get("series") or {}
+        PARSED[key] = (owner.get("id"), frozenset(
+            str(f.get("name")) for f in answer["customFormats"] or []))
+    return PARSED[key]
+
+
 def check_file_scores_below_release(arr: Arr, ctx: dict,
                                     cfg: dict) -> list[Finding]:
     """The file is scored lower than the release it came from.
@@ -1767,12 +1794,18 @@ def check_file_scores_below_release(arr: Arr, ctx: dict,
 
     One request per library file would be hundreds per pass, so the names are
     scored here first and only the candidates are put to the service.
+
+    Films are reported one by one. A series gets one finding per cause, since
+    a whole season from one group differs from its releases in the same way.
     """
     profiles = {p["id"]: p for p in ctx.get("profiles") or []}
     formats = {f["name"]: f for f in ctx.get("formats") or []}
     sized = {name for name, f in formats.items() if has_size_condition(f)}
     answerable = {name for name, f in formats.items() if checkable(f)}
+    state = zlib.crc32(json.dumps(ctx.get("formats") or [],
+                                  sort_keys=True).encode())
     findings = []
+    series: dict[tuple, list[tuple]] = {}
     for item, file_info, label in _library_files(arr, ctx):
         profile = profiles.get(item.get("qualityProfileId"))
         release = file_info.get("sceneName")
@@ -1792,30 +1825,45 @@ def check_file_scores_below_release(arr: Arr, ctx: dict,
                 - sum(weights[n] for n in in_file & answerable)) < threshold:
             continue
 
-        try:
-            answer = arr.parse(release)
-        except ArrError as e:
-            log.warning("Could not parse %s on %s: %s", release, arr.name, e)
+        answer = _parsed(arr, release, state)
+        if answer is None or answer[0] != item.get("id"):
             continue
-        owner = answer.get("movie") or answer.get("series") or {}
-        if owner.get("id") != item.get("id") or "customFormats" not in answer:
-            continue
-        parsed = {str(f.get("name")) for f in answer["customFormats"] or []}
-        parsed = {n for n in parsed - sized if weights.get(n)}
+        parsed = {n for n in answer[1] - sized if weights.get(n)}
         of_release = sum(weights[n] for n in parsed)
-        if of_release - of_file < threshold:
+        if of_release - of_file < threshold or parsed == in_file:
             continue
-        missing = [f"{n} ({weights[n]:+})" for n in sorted(parsed - in_file)]
-        added = [f"{n} ({weights[n]:+})" for n in sorted(in_file - parsed)]
+        lacks, extra = sorted(parsed - in_file), sorted(in_file - parsed)
+        missing = ", ".join(f"{n} ({weights[n]:+})" for n in lacks)
+        added = ", ".join(f"{n} ({weights[n]:+})" for n in extra)
+        if file_info.get("seriesId"):
+            cause = (item.get("id"), item.get("title", "?"), missing, added,
+                     f"{item.get('id')}:{lacks}:{extra}")
+            series.setdefault(cause, []).append((label, release))
+            continue
         findings.append(Finding(
             rule="file_scores_below_release", severity="warning",
             service=arr.kind, title=label,
-            message="finding.file_scores_below_release",
+            message=("finding.file_scores_below_release" if missing and added
+                     else "finding.file_scores_below_release_missing" if missing
+                     else "finding.file_scores_below_release_added"),
             params={"file": of_file, "release": of_release,
-                    "missing": ", ".join(missing) or "\u2013",
-                    "added": ", ".join(added) or "\u2013"},
+                    "missing": missing, "added": added},
             data={"item_id": item.get("id"), "release": release,
                   "score": of_file, "release_score": of_release},
+        ))
+    for (item_id, title, missing, added, group), files in series.items():
+        example, release = min(files)
+        findings.append(Finding(
+            rule="file_scores_below_release", severity="warning",
+            service=arr.kind, title=title,
+            message=("finding.file_scores_below_release_series" if missing and added
+                     else "finding.file_scores_below_release_series_missing" if missing
+                     else "finding.file_scores_below_release_series_added"),
+            params={"episodes": len(files), "example": example,
+                    "missing": missing, "added": added},
+            # ``group`` keeps this the same line while the episode count moves.
+            data={"item_id": item_id, "group": group,
+                  "files": len(files), "example_release": release},
         ))
     return findings
 

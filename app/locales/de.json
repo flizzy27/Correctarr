@@ -679,6 +679,11 @@
   "finding": {
     "grab_loop_repeat": "{release} wurde innerhalb von {days} Tagen {count}-mal aus verschiedenen Downloads importiert. Der Dienst hält dasselbe Release immer wieder für eine Verbesserung.",
     "file_scores_below_release": "Die Datei hat {file} Punkte, das Release, aus dem sie stammt, {release} – dasselbe Release gilt also als Upgrade. Fehlt der Datei: {missing}. Nur an der Datei: {added}.",
+    "file_scores_below_release_missing": "Die Datei hat {file} Punkte, das Release, aus dem sie stammt, {release} – dasselbe Release gilt also als Upgrade. Fehlt der Datei: {missing}.",
+    "file_scores_below_release_added": "Die Datei hat {file} Punkte, das Release, aus dem sie stammt, {release} – dasselbe Release gilt also als Upgrade. Nur an der Datei: {added}.",
+    "file_scores_below_release_series": "Folgen mit weniger Punkten als ihr Release, das deshalb als Upgrade gilt: {episodes}, zum Beispiel {example}. Fehlt der Datei: {missing}. Nur an der Datei: {added}.",
+    "file_scores_below_release_series_missing": "Folgen mit weniger Punkten als ihr Release, das deshalb als Upgrade gilt: {episodes}, zum Beispiel {example}. Fehlt der Datei: {missing}.",
+    "file_scores_below_release_series_added": "Folgen mit weniger Punkten als ihr Release, das deshalb als Upgrade gilt: {episodes}, zum Beispiel {example}. Nur an der Datei: {added}.",
     "size_penalty_loop": "„{format}“ zieht jeder Datei bis {gb} GB {score} Punkte ab. Ein Releasename nennt keine Größe, deshalb liegt so eine Datei immer unter ihrem Release und wird neu geladen. Mindestgrößen gehören in die Qualitätsdefinitionen.",
     "wrong_year": "Das Release nennt {found}, der Titel ist aber von {expected}. Das ist ein anderer Film.",
     "wrong_title": "Der Releasename ähnelt keinem der {count} bekannten Titel dieses Films (bester Wert {percent}). Vermutlich falsch zugeordnet.",

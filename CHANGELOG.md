@@ -20,7 +20,7 @@ that are now noticed, and far less repetition in the lists and messages.
 
 * **`file_scores_below_release`**: a file that scores lower than the release it
   came from, so that the same release is downloaded again and again as an
-  upgrade. Reports only.
+  upgrade. Reports only; a series gets one line per show and cause.
 * **`size_penalty_loop`**: a profile format that penalises small files strongly
   enough to start such a loop. Reports only, nothing is changed.
 * `grab_loop` also sees slow loops: the same release imported twice from
@@ -44,6 +44,7 @@ that are now noticed, and far less repetition in the lists and messages.
 * A pass reads only the recent history of SABnzbd; the whole history is read
   when there is something to delete. Passes are also quicker on large
   libraries.
+* `certifi` 2026.10.18 and `opentelemetry-api` 1.45.2.
 
 ### Fixed
 

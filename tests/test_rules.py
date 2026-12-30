@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from app import compat, rules
+from app import compat, engine, rules
 from app import settings as S
 from app.rules import (
     check_api_changes,
@@ -1093,6 +1093,40 @@ class ParsingArr(FakeArr):
     def parse(self, title):
         self.asked.append(title)
         return self.answer
+
+
+@pytest.fixture(autouse=True)
+def _forget_parsed_releases():
+    rules.PARSED.clear()
+
+
+def season_ctx(episodes):
+    ctx = loop_ctx(0, [])
+    movie_file = ctx["items"][0].pop("movieFile")
+    ctx["files"] = [{**movie_file, "seriesId": 1, "sceneName": f"X.S01E{n:02}.TrueHD",
+                     "relativePath": f"X S01E{n:02}.mkv"}
+                    for n in range(1, episodes + 1)]
+    return ctx
+
+
+def test_episodes_with_the_same_cause_are_one_finding_with_a_steady_key():
+    arr = ParsingArr(["TrueHD"], kind="sonarr")
+    ten = rules.check_file_scores_below_release(arr, season_ctx(10), config())
+    nine = rules.check_file_scores_below_release(arr, season_ctx(9), config())
+    assert [f.params["episodes"] for f in ten + nine] == [10, 9]
+    assert engine._record_key(ten[0]) == engine._record_key(nine[0])
+    assert "Only on the file" not in ten[0].describe("en")
+
+
+def test_a_release_is_parsed_once_until_the_formats_change():
+    arr = ParsingArr(["TrueHD"])
+    for _ in range(2):
+        rules.check_file_scores_below_release(arr, loop_ctx(0, []), config())
+    assert len(arr.asked) == 1
+    ctx = loop_ctx(0, [])
+    ctx["formats"] = [*LOOP_FORMATS, {"name": "New", "specifications": []}]
+    rules.check_file_scores_below_release(arr, ctx, config())
+    assert len(arr.asked) == 2
 
 
 def loop_ctx(score, in_file, release="X.2018.TrueHD.1080p"):
