@@ -172,7 +172,8 @@
     "mb": "MB",
     "episodes": "episodes",
     "actions": "actions",
-    "attempts": "searches"
+    "attempts": "searches",
+    "reports": "reports"
   },
   "severity": {
     "error": "Error",

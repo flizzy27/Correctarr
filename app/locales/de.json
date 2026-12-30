@@ -172,7 +172,8 @@
     "mb": "MB",
     "episodes": "Folgen",
     "actions": "Aktionen",
-    "attempts": "Suchen"
+    "attempts": "Suchen",
+    "reports": "Meldungen"
   },
   "severity": {
     "error": "Fehler",
