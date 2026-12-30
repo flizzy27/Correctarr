@@ -27,6 +27,7 @@ import json
 import logging
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -286,7 +287,7 @@ class Engine(Actions):
                                     if enabled("downloader_stale_entry") or stuck
                                     else []),
                     })
-                    ctx["downloader_names"] |= client.known_names()
+                    ctx["downloader_names"] |= client.recent_names()
                     if enabled("leftover_files"):
                         folders, categories = client.folders()
                         ctx["downloader_folders"] += folders
@@ -296,6 +297,8 @@ class Engine(Actions):
                     log.warning("Could not read %s: %s", entry["name"], e)
                 finally:
                     client.close()
+            if clients:
+                ctx["all_names"] = self._every_name(clients)
 
         if needs_files or stuck:
             for service in services:
@@ -303,6 +306,7 @@ class Engine(Actions):
                     batch = service.queue()
                 except ArrError as e:
                     log.warning("Could not read the queue of %s: %s", service.name, e)
+                    ctx["queues_complete"] = False
                     continue
                 # Which service each entry belongs to. A queue id means
                 # something only to the service that handed it out, and a job
@@ -365,6 +369,30 @@ class Engine(Actions):
                                              "indexer_ranking", "indexer_unknown")):
             ctx["indexer_state"] = self._indexer_state(cfg, services)
         return ctx
+
+    @staticmethod
+    def _every_name(clients: list) -> Callable[[], set[str] | None]:
+        """Everything the download clients know, read once and only when a rule
+        has something it would otherwise call abandoned. None if one of them
+        could not say."""
+        read: list[set[str] | None] = []
+
+        def names() -> set[str] | None:
+            if not read:
+                found: set[str] | None = set()
+                for entry, client in clients:
+                    try:
+                        found |= client.known_names()
+                    except SabError as e:
+                        log.warning("Could not read %s: %s", entry["name"], e)
+                        found = None
+                        break
+                    finally:
+                        client.close()
+                read.append(found)
+            return read[0]
+
+        return names
 
     def _lead_service(self, services: list[Arr]) -> Arr | None:
         """The service the shared lookups go through.
@@ -981,8 +1009,10 @@ class Engine(Actions):
             finding.data["_subject"] = safety.subject(finding, entry)
             if entry and entry.get("downloadId") and not finding.data.get("_download"):
                 finding.data["_download"] = entry["downloadId"]
-            finding.is_new = self.store.is_new(
-                _dedup_key(finding), int(cfg.get("recheck_hours", 12)))
+        new = self.store.are_new([_dedup_key(f) for f in found],
+                                 int(cfg.get("recheck_hours", 12)))
+        for finding, is_new in zip(found, new, strict=True):
+            finding.is_new = is_new
         return found
 
     def _housekeep(self, cfg: dict) -> None:

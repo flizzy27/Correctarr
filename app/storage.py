@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import logging
-import shutil
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -317,9 +316,12 @@ class Store:
         if current > 0 and Path(self.path).exists():
             backup = f"{self.path}.v{current}.backup"
             try:
-                shutil.copy2(self.path, backup)
+                # Not a file copy: the latest writes may still be in the WAL.
+                with closing(sqlite3.connect(self.path, timeout=30)) as source, \
+                        closing(sqlite3.connect(backup)) as target:
+                    source.backup(target)
                 log.info("Backup written before migrating: %s", backup)
-            except OSError as e:
+            except (OSError, sqlite3.Error) as e:
                 log.warning("Could not write a backup (%s) — migrating anyway", e)
 
         for number, sql in pending:
@@ -946,26 +948,36 @@ class Store:
 
     # -- deduplication of findings ---------------------------------------------
     def is_new(self, key: str, hours: int = 12) -> bool:
-        """True when this finding has not been reported for ``hours``.
+        return self.are_new([key], hours)[0]
+
+    def are_new(self, keys: list[str], hours: int = 12) -> list[bool]:
+        """For each key, whether it has not been reported for ``hours``.
 
         Needed because checks run every minute: the same long-running problem —
         a stuck unpack folder, say — would otherwise be recorded and pushed out
         every single minute.
+
+        All in one transaction: a deep pass asks this two thousand times, and
+        one connection and commit each took fourteen seconds.
         """
         now = datetime.now(UTC)
         cutoff = now - timedelta(hours=hours)
+        answers = []
         with _lock, self._conn() as c:
-            r = c.execute("SELECT last_seen FROM seen WHERE key=?", (key,)).fetchone()
-            new = True
-            if r:
-                try:
-                    new = datetime.fromisoformat(r["last_seen"]) < cutoff
-                except ValueError:
-                    new = True
-            c.execute("INSERT INTO seen(key,last_seen) VALUES(?,?) "
-                      "ON CONFLICT(key) DO UPDATE SET last_seen=excluded.last_seen",
-                      (key, now.isoformat()))
-        return new
+            for key in keys:
+                r = c.execute("SELECT last_seen FROM seen WHERE key=?",
+                              (key,)).fetchone()
+                new = True
+                if r:
+                    try:
+                        new = datetime.fromisoformat(r["last_seen"]) < cutoff
+                    except ValueError:
+                        new = True
+                c.execute("INSERT INTO seen(key,last_seen) VALUES(?,?) "
+                          "ON CONFLICT(key) DO UPDATE SET last_seen=excluded.last_seen",
+                          (key, now.isoformat()))
+                answers.append(new)
+        return answers
 
     def prune_seen(self, days: int = 30) -> None:
         """Drop old deduplication entries. Runs once per run, not once per

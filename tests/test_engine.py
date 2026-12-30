@@ -387,6 +387,8 @@ class QuietSab:
             raise SabError("no history")
         return set()
 
+    recent_names = known_names
+
     def queue(self):
         return {"slots": []}
 

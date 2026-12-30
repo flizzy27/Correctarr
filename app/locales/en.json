@@ -722,6 +722,7 @@
     "cleanup_suspended_title": "Cleanup suspended",
     "cleanup_no_paths": "No cleanup directory is configured. Set the finished and incomplete download paths under Settings, Paths.",
     "cleanup_no_downloader": "No download client is configured. Without comparing against its queue nothing is classified as debris — a folder can be untouched for hours and be perfectly fine. Add a SABnzbd entry under Services.",
+    "cleanup_queue_unknown": "Cleanup is paused: the queue of Radarr or Sonarr could not be read, so nothing can be called abandoned.",
     "cleanup_downloader_down": "The download client is not answering. Without comparing against its queue nothing is classified as debris — a folder can be untouched for hours and be perfectly fine.",
     "leftover_files": "{reason}, untouched for {days} days, {mb} MB. Neither the download client nor the Arr services know it any more.",
     "missing_audio_language": "The existing file has none of the wanted audio languages (found: {found}, wanted: {wanted}).",

@@ -3,6 +3,61 @@
 Versions follow `MAJOR.MINOR.PATCH`. The major number only goes up for changes
 that break an existing installation.
 
+## 2.1.0
+
+Cleanup that keeps its hands off the download client's folders, download loops
+that are now noticed, and far less repetition in the lists and messages.
+
+### Before you upgrade
+
+* **Mount the two download folders separately** (`/downloads` for the finished
+  ones, `/incomplete` for the rest), not their common parent. The template and
+  the README show how.
+* The database moves to schema 7. A backup is written before the upgrade, and
+  every finding that is still open gets one new row on the first pass.
+
+### Added
+
+* **`file_scores_below_release`**: a file that scores lower than the release it
+  came from, so that the same release is downloaded again and again as an
+  upgrade. Reports only.
+* **`size_penalty_loop`**: a profile format that penalises small files strongly
+  enough to start such a loop. Reports only, nothing is changed.
+* `grab_loop` also sees slow loops: the same release imported twice from
+  different downloads within 90 days (setting).
+* `unreadable_file` can *blocklist and search again*. By itself only after the
+  file was reported several times (3 by default); by hand it asks first. The
+  file is never deleted.
+
+### Changed
+
+* A finding that stays open is one row that counts, instead of a new row on
+  every pass that acts on it.
+* Notifications and summaries report files below their profile as one line per
+  profile and reason.
+* The profile builder no longer creates "under X GB" formats and no longer asks
+  for minimum sizes. Those belong in the quality definitions of Radarr and
+  Sonarr.
+* Empty folders wait 6 hours before they count as debris (was 2).
+* Files a transcoder is still writing (`-TdarrCacheFile-`) are ignored, and a
+  folder holding one is never deleted.
+* A pass reads only the recent history of SABnzbd; the whole history is read
+  when there is something to delete. Passes are also quicker on large
+  libraries.
+
+### Fixed
+
+* **Cleanup could delete the download client's own empty folders** when their
+  parent was mounted. SABnzbd is now asked for its folders, and they are
+  protected both when found and when deleted.
+* Clearing a download client entry, which also removes its files, matched any
+  entry whose name merely contained the title ("Saw" took "Saw II" with it).
+* Blocklisting from the history could hit another release for the same reason.
+* An unpack folder was judged, and could be deleted, while SABnzbd was not
+  answering or had taken the job up again.
+* Cleanup went on when the queue of Radarr or Sonarr could not be read.
+* The backup taken before a database upgrade could miss the latest changes.
+
 ## 2.0.0
 
 A new interface, a profile builder that says how much room it will take, and

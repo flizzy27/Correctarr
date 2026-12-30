@@ -433,7 +433,9 @@ Mount the finished and the incomplete folder one by one (for example
 `/mnt/cache/downloads/incomplete` as `/incomplete`), never the folder that holds
 both. Cleanup asks SABnzbd for its folders and categories and never deletes one
 of them, nor a cleanup directory itself; if any SABnzbd cannot answer, nothing
-is deleted at all.
+is deleted at all. The same holds when the queue of Radarr or Sonarr cannot be
+read, and an unpack folder is left alone while SABnzbd does not answer or still
+knows the job.
 
 ### Docker
 

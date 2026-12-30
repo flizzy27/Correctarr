@@ -290,3 +290,16 @@ def match(file_name: str, candidates: list[tuple[dict, set[str]]],
         return None, best, (f"not unambiguous: {item.get('title')} {best:.0%} against "
                             f"{scored[1][2].get('title')} {runner_up:.0%}")
     return item, best, f"{item.get('title')} ({item.get('year')}) — {detail}"
+
+
+def same_release(first: str, second: str) -> bool:
+    """Is this the same release, written down twice?
+
+    A history entry and the folder on disk differ in either direction depending
+    on who shortened what, so one may contain the other. Only a name long enough
+    to mean something: "Saw" is contained in every "Saw II".
+    """
+    a, b = first.casefold(), second.casefold()
+    if not a or not b:
+        return False
+    return a == b or (min(len(a), len(b)) >= 12 and (a[:45] in b or b[:45] in a))

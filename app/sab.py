@@ -125,12 +125,22 @@ class Sab:
         Cleanup decides on this what is debris, so a part is not enough: a
         history that cannot be read raises rather than looking empty.
         """
+        return self._names(self._every("queue"), self._every("history"))
+
+    def recent_names(self) -> set[str]:
+        """The queue and the latest of the history: what a pass needs for
+        nearly everything, without reading years of history every minute.
+        Never enough to call something debris."""
+        return self._names(self.queue().get("slots") or [], self.history(200))
+
+    @staticmethod
+    def _names(queue: list[dict], history: list[dict]) -> set[str]:
         names: set[str] = set()
-        for slot in self._every("queue"):
+        for slot in queue:
             for key in ("filename", "nzb_name", "name"):
                 if slot.get(key):
                     names.add(str(slot[key]))
-        for slot in self._every("history"):
+        for slot in history:
             for key in ("name", "nzb_name", "storage"):
                 if slot.get(key):
                     names.add(str(slot[key]).rsplit("/", 1)[-1])

@@ -42,7 +42,7 @@ from . import compat, languages, packs, policy, years
 from .arr import Arr, ArrError
 from .i18n import t
 from .indexers import UNKNOWN_TO_PROWLARR, rank_deviation
-from .matching import match
+from .matching import match, same_release
 from .scoring import (
     checkable,
     has_size_condition,
@@ -1159,8 +1159,14 @@ def _unpack_state(candidate: dict, ctx: dict, cfg: dict) -> tuple[str, float, in
     # Does the download client still know about it? Then it is working on it.
     name = _top_folder(candidate.get("relativePath") or "")
     name = name.replace("_UNPACK_", "").replace("_FAILED_", "")
-    known = any(name[:35] in n or n[:35] in name
-                for n in (ctx.get("downloader_names") or set()) if n)
+    def among(names) -> bool:
+        return any(name[:35] in n or n[:35] in name for n in names if n)
+
+    known = among(ctx.get("downloader_names") or set())
+    if not known and ctx.get("all_names"):
+        everything = ctx["all_names"]()
+        # Not being able to tell is treated like the client still working on it.
+        known = everything is None or among(everything)
     if known:
         return "running", age, videos
     if videos:
@@ -1184,6 +1190,8 @@ def check_unpack_failed(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     """
     threshold = float(cfg.get("unpack_timeout_hours", 2))
     findings, seen = [], set()
+    if ctx.get("downloader_reachable") is False:
+        return findings
     for candidate in ctx.get("import_candidates", []):
         path = candidate.get("relativePath") or ""
         if "_UNPACK_" not in path and "_FAILED_" not in path:
@@ -1379,8 +1387,7 @@ def check_unmatched_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
             history_id = None
             for entry in ctx.get("history", []):
                 source_title = entry.get("sourceTitle") or ""
-                if source_title and (source_title[:45] in folder
-                                     or folder[:45] in source_title):
+                if same_release(source_title, folder):
                     history_id = entry.get("movieId") or entry.get("seriesId")
                     break
             findings.append(Finding(
@@ -1550,6 +1557,13 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
             message=("finding.cleanup_no_downloader" if downloader_up is None
                      else "finding.cleanup_downloader_down"))]
 
+    # The same goes for a queue of Radarr or Sonarr that could not be read.
+    if ctx.get("queues_complete") is False:
+        return [Finding(
+            rule="leftover_files", severity="info", service=arr.kind,
+            title=t("finding.cleanup_suspended_title", "en"),
+            message="finding.cleanup_queue_unknown")]
+
     queue_names: set[str] = set()
     for entry in ctx.get("all_queues", []):
         for key in ("title", "outputPath", "downloadId"):
@@ -1582,6 +1596,15 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                 continue
                 continue
             verdict = judge_leftover(path, name, downloader_names | queue_names, cfg)
+            if verdict is not None and ctx.get("all_names"):
+                # A candidate: now the whole history has to be asked.
+                everything = ctx["all_names"]()
+                if everything is None:
+                    return [Finding(
+                        rule="leftover_files", severity="info", service=arr.kind,
+                        title=t("finding.cleanup_suspended_title", "en"),
+                        message="finding.cleanup_downloader_down")]
+                verdict = judge_leftover(path, name, everything | queue_names, cfg)
             if verdict is None:
                 continue
             reason_key, reason_params, age_hours, total_bytes, count = verdict

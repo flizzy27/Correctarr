@@ -15,6 +15,7 @@ import shutil
 
 from . import compat, policy
 from .arr import Arr, ArrError, GoneError
+from .matching import same_release
 from .rules import ALL, Finding, holds_cache_file, judge_leftover, protected_folder
 from .rules import SEARCH_GAP_HOURS as rules_gap_hours
 from .rules import _allowed_quality_ids as rules_allowed_ids
@@ -519,7 +520,8 @@ class Actions:
         # The download client never learns about a manual import — its entry and
         # source folder would stay. Observed on Crank and Transporter, both of
         # which were still in the history afterwards.
-        cleared = self._clear_client_entry(finding.title)
+        # The title of the finding is cut short; the release is the whole name.
+        cleared = self._clear_client_entry(finding.data.get("release") or finding.title)
         if not cleared:
             return done("action.result.matched_imported", gb=gb)
         return done("action.result.matched_imported_cleaned", gb=gb,
@@ -590,6 +592,8 @@ class Actions:
         if holds_cache_file(path):
             return "action.result.cache_file"
         leftover = finding.rule == "leftover_files"
+        # An unpack folder is only debris while the client has let go of it.
+        unpack = finding.rule == "unpack_failed"
         clients = self.downloaders()
         if leftover and not clients:
             return "action.result.downloader_unknown"
@@ -599,7 +603,7 @@ class Actions:
                 paths, names = client.folders()
                 folders += paths
                 categories += names
-                if leftover:
+                if leftover or unpack:
                     known |= client.known_names()
             except SabError as e:
                 log.warning("Not deleting, %s did not answer: %s", entry["name"], e)
@@ -608,6 +612,9 @@ class Actions:
                 client.close()
         if protected_folder(path, folders, categories, cfg.get("cleanup_paths") or []):
             return "action.result.protected_folder"
+        name = os.path.basename(path).replace("_UNPACK_", "").replace("_FAILED_", "")
+        if unpack and any(name[:35] in n or n[:35] in name for n in known if n):
+            return "action.result.no_longer_debris"
         if leftover and not judge_leftover(path, os.path.basename(path), known, cfg):
             return "action.result.no_longer_debris"
         return None
@@ -633,8 +640,7 @@ class Actions:
                 # what, and testing only one of them meant a release whose
                 # history entry was the shorter of the two was never found —
                 # so the blocklist quietly did nothing.
-                if (source[:45] == release[:45] or release[:45] in source
-                        or source[:45] in release):
+                if same_release(source, release):
                     arr.mark_grab_failed(entry["id"])
                     return True
         except ArrError as e:
@@ -642,9 +648,18 @@ class Actions:
         return False
 
     def _clear_client_entry(self, name: str) -> str | None:
-        """Remove the matching entry and its files from the client history."""
-        short = (name or "")[:40]
-        if not short:
+        """Remove the matching entry and its files from the client history.
+
+        The files go with it, so only the same name counts: a part of a name
+        would take "Saw II" along for "Saw".
+        """
+        def plain(text: str) -> str:
+            text = str(text or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+            text = text.replace("_UNPACK_", "").replace("_FAILED_", "").casefold()
+            return text.removesuffix(".nzb")
+
+        wanted = plain(name)
+        if not wanted:
             return None
         for entry, client in self.downloaders():
             try:
@@ -655,8 +670,7 @@ class Actions:
             finally:
                 client.close()
             for slot in history:
-                slot_name = str(slot.get("name", ""))
-                if short in slot_name or slot_name[:40] in name:
+                if wanted in {plain(slot.get(k)) for k in ("name", "nzb_name", "storage")}:
                     again = self.downloader(entry)
                     try:
                         again.delete_history_entry(slot["nzo_id"], with_files=True)

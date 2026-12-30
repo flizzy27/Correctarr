@@ -722,6 +722,7 @@
     "cleanup_suspended_title": "Aufräumen ausgesetzt",
     "cleanup_no_paths": "Es ist kein Ordner zum Aufräumen eingestellt. Unter Einstellungen, Pfade die fertigen und unfertigen Downloads eintragen.",
     "cleanup_no_downloader": "Es ist kein Download-Programm eingetragen. Ohne Abgleich mit seiner Warteschlange wird nichts als Müll eingestuft — ein Ordner kann völlig zu Recht stundenlang unberührt sein. Unter Zugänge einen SABnzbd-Eintrag anlegen.",
+    "cleanup_queue_unknown": "Das Aufräumen pausiert: Die Warteschlange von Radarr oder Sonarr war nicht lesbar, deshalb gilt nichts als verwaist.",
     "cleanup_downloader_down": "Das Download-Programm antwortet nicht. Ohne Abgleich mit seiner Warteschlange wird nichts als Müll eingestuft — ein Ordner kann völlig zu Recht stundenlang unberührt sein.",
     "leftover_files": "{reason}, seit {days} Tagen unberührt, {mb} MB. Weder das Download-Programm noch die Arr-Dienste kennen ihn noch.",
     "missing_audio_language": "Die vorhandene Datei hat keine der gewünschten Tonspuren (erkannt: {found}, gewünscht: {wanted}).",
