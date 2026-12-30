@@ -1335,6 +1335,117 @@ def check_unmatched_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     return findings
 
 
+#: Folder names a download client or a mount uses for its own structure. A
+#: folder called like this is never debris, however empty and old it is.
+STRUCTURE_NAMES = frozenset({
+    "complete", "completed", "incomplete", "downloads", "incomplete-downloads",
+    "intermediate", "_admin", "watch", "nzb"})
+
+
+def _parts(path: str) -> list[str]:
+    return [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
+
+
+def protected_folder(path: str, client_folders, categories, cleanup_paths) -> bool:
+    """Is this a folder the download client or the cleanup itself depends on?
+
+    Comparing paths is not enough: the client sees ``/incomplete-downloads``
+    where this container sees ``/incomplete``. So the names count as well.
+    The one guard for finding and for deleting.
+    """
+    names = set(STRUCTURE_NAMES) | {c.lower() for c in categories}
+    important = list(cleanup_paths)
+    for folder in client_folders:
+        parts = _parts(folder)
+        if folder.replace("\\", "/").startswith("/") or folder[1:2] == ":":
+            names.update(p.lower() for p in parts[-1:])
+            important.append(folder)
+        else:
+            # Relative to a directory only the client knows: every part of it.
+            names.update(p.lower() for p in parts)
+
+    def inside(child: str, parent: str) -> bool:
+        a, b = _parts(child), _parts(parent)
+        return a[:len(b)] == b
+
+    mine = {path, os.path.realpath(path)}
+    if any(inside(other, own) for own in mine for other in important):
+        return True
+    if any(p.lower() in names for p in _parts(path)[-1:]):
+        return True
+    # A folder that only holds such folders is the same thing one level up.
+    return os.path.isdir(path) and any(
+        d.lower() in names for _, dirs, _ in os.walk(path) for d in dirs)
+
+
+def judge_leftover(path: str, name: str, known_names: set[str],
+                   cfg: dict) -> tuple[str, dict, float, int, int] | None:
+    """Why this is debris — (reason, its values, age, bytes, files) — or None.
+
+    Asked when it is found and again immediately before it is deleted.
+    """
+    age_threshold = float(cfg.get("trash_age_hours", 24))
+    min_mb = float(cfg.get("trash_video_mb", 300))
+    plain = name.replace("_UNPACK_", "").replace("_FAILED_", "")
+
+    # (3)+(4) does anyone still know about it?
+    if any(plain[:40] in n or n[:40] in plain for n in known_names if n):
+        return None
+
+    def unreadable(error: OSError):
+        raise error
+
+    # (2) age: the most recent change anywhere inside, folders included — an
+    # unpacked file carries the time stored in the archive.
+    newest, total_bytes, files = 0.0, 0, []
+    try:
+        if os.path.isfile(path):
+            newest, total_bytes = os.path.getmtime(path), os.path.getsize(path)
+            files = [name]
+        else:
+            for folder, _, names in os.walk(path, onerror=unreadable):
+                newest = max(newest, os.path.getmtime(folder))
+                for file_name in names:
+                    full = os.path.join(folder, file_name)
+                    newest = max(newest, os.path.getmtime(full))
+                    total_bytes += os.path.getsize(full)
+                    files.append(file_name)
+    except OSError:
+        return None
+    age_hours = (time.time() - newest) / 3600 if newest else 0
+    # An empty folder is unambiguously debris and does not need the full
+    # waiting time. Observed on a remnant SABnzbd left behind after a
+    # blocklist: 0 MB, but 12 hours old.
+    wait = (max(1.0, float(cfg.get("trash_empty_hours", 6))) if not files
+            else age_threshold)
+    if age_hours < wait:
+        return None
+
+    # (5) is there still a usable video in it?
+    videos = [f for f in files if f.lower().endswith(VIDEO_SUFFIXES)]
+    big_enough = total_bytes / 1024 ** 2 >= min_mb
+    archives_only = bool(files) and all(
+        f.lower().endswith(ARCHIVE_SUFFIXES) or f.startswith("__") for f in files)
+
+    reason_params: dict[str, Any] = {}
+    if "_FAILED_" in name:
+        reason_key = "reason.marked_failed"
+    elif not files:
+        reason_key = "reason.empty_folder"
+    elif archives_only:
+        reason_key = "reason.archives_only"
+        reason_params = {"count": len(files)}
+    elif videos and big_enough:
+        return None               # usable video: hands off
+    elif videos:
+        reason_key = "reason.partial_video"
+        reason_params = {"mb": f"{total_bytes / 1024 ** 2:.0f}"}
+    else:
+        reason_key = "reason.no_video"
+        reason_params = {"count": len(files)}
+    return reason_key, reason_params, age_hours, total_bytes, len(files)
+
+
 def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     """Leftover download debris: half RAR sets, remnants, dead folders.
 
@@ -1350,6 +1461,8 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
       4. No Arr queue mentions it.
       5. It holds no usable video file any more, or is explicitly marked
          ``_FAILED_``.
+      6. It is not one of the download client's own folders, nor a cleanup
+         directory (:func:`protected_folder`).
 
     **Condition 3 is the decisive one** and the reason the download client has
     to be configured: SABnzbd creates the folder when a download is queued, not
@@ -1365,8 +1478,6 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
             title=t("finding.cleanup_suspended_title", "en"),
             message="finding.cleanup_no_paths")]
 
-    age_threshold = float(cfg.get("trash_age_hours", 24))
-    min_mb = float(cfg.get("trash_video_mb", 300))
     downloader_names: set[str] = ctx.get("downloader_names") or set()
     downloader_up = ctx.get("downloader_reachable")
 
@@ -1404,64 +1515,13 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                 continue
             if not os.path.realpath(path).startswith(real_base + os.sep):
                 continue
-            plain = name.replace("_UNPACK_", "").replace("_FAILED_", "")
-
-            # (3)+(4) does anyone still know about it?
-            if any(plain[:40] in n or n[:40] in plain
-                   for n in (downloader_names | queue_names) if n):
+            if protected_folder(path, ctx.get("downloader_folders") or [],
+                                ctx.get("downloader_categories") or [], paths):
                 continue
-
-            # (2) age: the most recent change anywhere inside
-            newest, total_bytes, files = 0.0, 0, []
-            try:
-                if os.path.isfile(path):
-                    newest, total_bytes = os.path.getmtime(path), os.path.getsize(path)
-                    files = [name]
-                else:
-                    for folder, _, names in os.walk(path):
-                        for file_name in names:
-                            full = os.path.join(folder, file_name)
-                            try:
-                                newest = max(newest, os.path.getmtime(full))
-                                total_bytes += os.path.getsize(full)
-                                files.append(file_name)
-                            except OSError:
-                                pass
-                    if not files:
-                        newest = os.path.getmtime(path)
-            except OSError:
+            verdict = judge_leftover(path, name, downloader_names | queue_names, cfg)
+            if verdict is None:
                 continue
-            age_hours = (time.time() - newest) / 3600 if newest else 0
-            # An empty folder is unambiguously debris and does not need the full
-            # waiting time. Observed on a remnant SABnzbd left behind after a
-            # blocklist: 0 MB, but 12 hours old.
-            wait = float(cfg.get("trash_empty_hours", 2)) if not files else age_threshold
-            if age_hours < wait:
-                continue
-
-            # (5) is there still a usable video in it?
-            videos = [f for f in files if f.lower().endswith(VIDEO_SUFFIXES)]
-            big_enough = total_bytes / 1024 ** 2 >= min_mb
-            archives_only = bool(files) and all(
-                f.lower().endswith(ARCHIVE_SUFFIXES) or f.startswith("__") for f in files)
-
-            if "_FAILED_" in name:
-                reason_key = "reason.marked_failed"
-                reason_params: dict[str, Any] = {}
-            elif not files:
-                reason_key = "reason.empty_folder"
-                reason_params = {}
-            elif archives_only:
-                reason_key = "reason.archives_only"
-                reason_params = {"count": len(files)}
-            elif videos and big_enough:
-                continue               # usable video: hands off
-            elif videos:
-                reason_key = "reason.partial_video"
-                reason_params = {"mb": f"{total_bytes / 1024 ** 2:.0f}"}
-            else:
-                reason_key = "reason.no_video"
-                reason_params = {"count": len(files)}
+            reason_key, reason_params, age_hours, total_bytes, count = verdict
 
             findings.append(Finding(
                 rule="leftover_files", severity="warning", service=arr.kind,
@@ -1471,7 +1531,7 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                         "days": f"{age_hours / 24:.1f}",
                         "mb": f"{total_bytes / 1024 ** 2:.0f}"},
                 data={"path": path, "mb": round(total_bytes / 1024 ** 2, 1),
-                      "age_hours": round(age_hours, 1), "files": len(files),
+                      "age_hours": round(age_hours, 1), "files": count,
                       "reason_key": reason_key, "reason_params": reason_params},
             ))
     return findings

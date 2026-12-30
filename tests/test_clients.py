@@ -403,10 +403,45 @@ def test_sabnzbd_queue_and_history_are_read_once_per_pass(wire):
     sab.queue()
     sab.history(200)
     assert sab.known_names() == {"A", "B"}
-    assert len(service.asked) == 2
+    assert sab.known_names() == {"A", "B"}
+    assert len(service.asked) == 4
     sab.delete_history_entry("x")
     sab.queue()
-    assert len(service.asked) == 4
+    assert len(service.asked) == 6
+
+
+def test_sabnzbd_known_names_reads_past_the_first_page(wire):
+    def answer(request):
+        mode = request.url.params["mode"]
+        start = int(request.url.params["start"])
+        slots = [{"name": f"{mode}-{n}"} for n in range(start, min(start + 500, 501))]
+        return httpx.Response(200, json={mode: {"slots": slots}})
+    wire(Service({"/api": answer}))
+    names = Sab("http://sab:8080", "key").known_names()
+    assert {"queue-500", "history-500"} <= names
+
+
+def test_sabnzbd_a_history_that_cannot_be_read_is_not_an_empty_one(wire):
+    def answer(request):
+        if request.url.params["mode"] == "history":
+            return httpx.Response(500)
+        return httpx.Response(200, json={"queue": {"slots": []}})
+    wire(Service({"/api": answer}))
+    with pytest.raises(SabError):
+        Sab("http://sab:8080", "key").known_names()
+
+
+def test_sabnzbd_folders_are_read_from_its_configuration(wire):
+    config = {"misc": {"complete_dir": "/data/complete", "download_dir": "incomplete",
+                       "password": "secret"},
+              "categories": [{"name": "*", "dir": ""},
+                             {"name": "movies", "dir": "films*"},
+                             {"name": "tv", "dir": "/media/series"}]}
+    wire(Service({"/api": lambda request: httpx.Response(200, json={"config": config})}))
+    folders, names = Sab("http://sab:8080", "key").folders()
+    assert folders == ["/data/complete", "incomplete", "/data/complete/films",
+                       "/media/series"]
+    assert names == ["movies", "tv"]
 
 
 # ---------------------------------------------------------------------------

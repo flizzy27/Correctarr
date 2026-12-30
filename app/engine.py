@@ -242,6 +242,8 @@ class Engine(Actions):
             "formats": [],
             "downloader_names": set(),
             "downloader_reachable": None,
+            "downloader_folders": [],
+            "downloader_categories": [],
             "downloaders": [],
             "indexer_state": [],
             "match_candidates": None,
@@ -262,8 +264,10 @@ class Engine(Actions):
 
         if needs_downloader:
             clients = self.downloaders()
+            # True only when every one of them answered: cleanup must not act
+            # on what only some of them know.
             if clients:
-                ctx["downloader_reachable"] = False
+                ctx["downloader_reachable"] = True
             for entry, client in clients:
                 try:
                     slots = client.queue().get("slots") or []
@@ -278,8 +282,12 @@ class Engine(Actions):
                                     else []),
                     })
                     ctx["downloader_names"] |= client.known_names()
-                    ctx["downloader_reachable"] = True
+                    if enabled("leftover_files"):
+                        folders, categories = client.folders()
+                        ctx["downloader_folders"] += folders
+                        ctx["downloader_categories"] += categories
                 except SabError as e:
+                    ctx["downloader_reachable"] = False
                     log.warning("Could not read %s: %s", entry["name"], e)
                 finally:
                     client.close()

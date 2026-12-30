@@ -15,7 +15,7 @@ import shutil
 
 from . import compat, policy
 from .arr import Arr, ArrError, GoneError
-from .rules import ALL, Finding
+from .rules import ALL, Finding, judge_leftover, protected_folder
 from .rules import SEARCH_GAP_HOURS as rules_gap_hours
 from .rules import _allowed_quality_ids as rules_allowed_ids
 from .rules import retune_key as rules_retune_key
@@ -545,6 +545,9 @@ class Actions:
         real = os.path.realpath(path)
         if not allowed or not any(real.startswith(a + os.sep) for a in allowed):
             return failed("action.result.outside_paths")
+        refusal = self._refuse_delete(finding, path, cfg)
+        if refusal:
+            return failed(refusal)
         try:
             if os.path.isdir(real) and not os.path.islink(real):
                 shutil.rmtree(real)
@@ -553,6 +556,31 @@ class Actions:
         except OSError as e:
             return failed("action.result.delete_failed", error=str(e)[:200])
         return done("action.result.deleted", mb=finding.data.get("mb", 0))
+
+    def _refuse_delete(self, finding: Finding, path: str, cfg: dict) -> str | None:
+        """Ask the download clients once more, right before deleting."""
+        leftover = finding.rule == "leftover_files"
+        clients = self.downloaders()
+        if leftover and not clients:
+            return "action.result.downloader_unknown"
+        folders, categories, known = [], [], set()
+        for entry, client in clients:
+            try:
+                paths, names = client.folders()
+                folders += paths
+                categories += names
+                if leftover:
+                    known |= client.known_names()
+            except SabError as e:
+                log.warning("Not deleting, %s did not answer: %s", entry["name"], e)
+                return "action.result.downloader_unknown"
+            finally:
+                client.close()
+        if protected_folder(path, folders, categories, cfg.get("cleanup_paths") or []):
+            return "action.result.protected_folder"
+        if leftover and not judge_leftover(path, os.path.basename(path), known, cfg):
+            return "action.result.no_longer_debris"
+        return None
 
     def _blocklist_release(self, arr: Arr, release: str) -> bool:
         """Put a release on the blocklist so it does not come back.

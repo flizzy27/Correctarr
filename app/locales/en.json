@@ -99,6 +99,9 @@
       "unblocklisted": "taken off the blocklist",
       "unblocklisted_searched": "taken off the blocklist, new search started",
       "no_episodes": "the service did not say which episodes this file holds",
+      "protected_folder": "not deleted: this is one of the download client's own folders or a cleanup directory",
+      "downloader_unknown": "not deleted: the download client could not be asked, so nothing is certain",
+      "no_longer_debris": "not deleted: it no longer counts as debris",
       "outside_paths": "the path lies outside the configured directories",
       "delete_failed": "could not delete it: {error}",
       "client_refused": "the download client refused: {error}",
@@ -796,7 +799,7 @@
     },
     "leftover_files": {
       "title": "Leftover download debris",
-      "help": "Deletes half RAR sets, empty and failed folders. It deletes only what satisfies EVERY condition: old enough, no longer tracked by the download client, in no Arr queue, no usable video inside, and within the configured directories. If the download client is unreachable, nothing is deleted at all."
+      "help": "Deletes half RAR sets, empty and failed folders. It deletes only what satisfies EVERY condition: old enough, no longer tracked by the download client, in no Arr queue, no usable video inside, and within the configured directories. If the download client is unreachable, nothing is deleted at all. The download client's own folders and the cleanup directories themselves are never touched."
     },
     "unmatched_files": {
       "title": "File without a match — matches it itself",

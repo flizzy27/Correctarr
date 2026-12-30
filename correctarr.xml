@@ -75,11 +75,11 @@
           Display="always" Required="true"
           Description="Holds the database, the settings, the services and the history. This directory survives a container update and must not be deleted.">/mnt/user/appdata/correctarr</Config>
 
-  <Config Name="Finished downloads" Target="/downloads" Default="" Mode="rw" Type="Path"
+  <Config Name="Finished downloads" Target="/downloads" Default="/mnt/cache/downloads/completed" Mode="rw" Type="Path"
           Display="always" Required="true"
-          Description="The folder SABnzbd puts finished downloads in. This MUST be the same one Radarr and Sonarr see, otherwise Correctarr cannot find the files. Write access is needed for cleanup."/>
+          Description="The folder SABnzbd puts finished downloads in. This MUST be the same one Radarr and Sonarr see, otherwise Correctarr cannot find the files. Write access is needed for cleanup. Mount the finished and the incomplete folder one by one, never the folder that holds both."/>
 
-  <Config Name="Incomplete downloads" Target="/incomplete" Default="" Mode="rw" Type="Path"
+  <Config Name="Incomplete downloads" Target="/incomplete" Default="/mnt/cache/downloads/incomplete" Mode="rw" Type="Path"
           Display="always" Required="false"
           Description="The working folder of SABnzbd. Leave empty if there is no separate one."/>
 

@@ -405,6 +405,13 @@ the port, the configuration directory and the folder holding finished downloads.
 > them there. *Settings → Paths* shows you whether that worked, and the home
 > page says so as long as it did not.
 
+Mount the finished and the incomplete folder one by one (for example
+`/mnt/cache/downloads/completed` as `/downloads` and
+`/mnt/cache/downloads/incomplete` as `/incomplete`), never the folder that holds
+both. Cleanup asks SABnzbd for its folders and categories and never deletes one
+of them, nor a cleanup directory itself; if any SABnzbd cannot answer, nothing
+is deleted at all.
+
 ### Docker
 
 ```bash

@@ -7,6 +7,8 @@ distinction down.
 """
 from __future__ import annotations
 
+import os
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -16,6 +18,7 @@ from app import settings as S
 from app.arr import ArrError
 from app.engine import Engine
 from app.rules import Finding, Rule
+from app.sab import SabError
 from app.storage import Store
 
 
@@ -366,12 +369,135 @@ def test_deleting_refuses_when_nothing_is_configured(engine, tmp_path):
     assert victim.exists()
 
 
-def test_deleting_works_inside_the_configured_directory(engine, tmp_path):
+class QuietSab:
+    """A download client that answers and knows nothing about the folders."""
+
+    def __init__(self, folders=(), categories=(), history_fails=False):
+        self.answer = list(folders), list(categories)
+        self.history_fails = history_fails
+
+    def folders(self):
+        return self.answer
+
+    def known_names(self):
+        if self.history_fails:
+            raise SabError("no history")
+        return set()
+
+    def queue(self):
+        return {"slots": []}
+
+    def status(self):
+        return {}
+
+    def warnings(self):
+        return []
+
+    def history(self, limit=200):
+        return []
+
+    def close(self):
+        pass
+
+
+def with_sab(engine, monkeypatch, *clients):
+    monkeypatch.setattr(engine, "downloaders", lambda: [
+        ({"name": f"SAB{n}", "id": n}, client) for n, client in enumerate(clients)])
+
+
+def aged(root, hours=48):
+    old = time.time() - hours * 3600
+    for path in [*root.rglob("*"), root]:
+        os.utime(path, (old, old))
+
+
+def test_the_incident_emptied_download_roots_are_never_deleted(
+        engine, tmp_path, monkeypatch):
+    """The parent of both download folders was mounted, both were empty and
+    old, and both were deleted as debris. Twenty times in a week."""
+    area = tmp_path / "downloads"
+    roots = [area / "completed", area / "incomplete"]
+    for root in roots:
+        root.mkdir(parents=True)
+    aged(area)
+    sab = QuietSab(folders=["/config/Downloads/complete", "/incomplete-downloads"])
+    with_sab(engine, monkeypatch, sab)
+    cfg = S.defaults()
+    cfg["cleanup_paths"] = [str(area)]
+    cfg["rules"] = engine.rule_settings()
+
+    ctx = engine._shared_context([], cfg, deep=False)
+    assert ctx["downloader_reachable"] is True
+    assert rules_module.check_leftover_files(FakeArr(), ctx, cfg) == []
+
+    for root in [*roots, area]:
+        finding = Finding(rule="leftover_files", severity="warning", title=root.name,
+                          message="finding.leftover_files",
+                          data={"path": str(root), "mb": 0})
+        assert engine._delete_path(finding, cfg, is_dry=False).state == "failed"
+        assert root.exists()
+
+
+def test_folders_are_protected_by_path_and_by_name():
+    protected = rules_module.protected_folder
+    sab = ["/data/usenet/done", "Downloads/temp"]
+    for path in ("/data/usenet", "/elsewhere/Done", "/elsewhere/temp",
+                 "/elsewhere/Downloads", "/elsewhere/Movies", "/x/_ADMIN"):
+        assert protected(path, sab, ["movies"], []), path
+    assert protected("/a", [], [], ["/a/b"])
+    assert not protected("/data/usenet/done/Film.2020", sab, ["movies"],
+                         ["/data/usenet/done"])
+
+
+def test_a_folder_that_only_holds_the_structure_is_protected(tmp_path):
+    (tmp_path / "usenet" / "complete").mkdir(parents=True)
+    assert rules_module.protected_folder(str(tmp_path / "usenet"), [], [], [])
+
+
+def test_one_silent_downloader_suspends_cleanup(engine, monkeypatch):
+    with_sab(engine, monkeypatch, QuietSab(history_fails=True), QuietSab())
+    cfg = S.defaults()
+    cfg["rules"] = engine.rule_settings()
+    assert engine._shared_context([], cfg, deep=False)["downloader_reachable"] is False
+
+
+@pytest.mark.parametrize("clients", [(), (QuietSab(history_fails=True),)])
+def test_nothing_is_deleted_without_word_from_the_downloader(
+        engine, tmp_path, monkeypatch, clients):
+    junk = tmp_path / "junk"
+    junk.mkdir()
+    aged(junk)
+    with_sab(engine, monkeypatch, *clients)
+    cfg = S.defaults()
+    cfg["cleanup_paths"] = [str(tmp_path)]
+    finding = Finding(rule="leftover_files", severity="warning", title="junk",
+                      message="finding.leftover_files", data={"path": str(junk)})
+    assert engine._delete_path(finding, cfg, is_dry=False).state == "failed"
+    assert junk.exists()
+
+
+def test_a_folder_touched_since_it_was_found_is_not_deleted(
+        engine, tmp_path, monkeypatch):
+    junk = tmp_path / "junk"
+    junk.mkdir()
+    (junk / "a.rar").write_bytes(b"\0")
+    with_sab(engine, monkeypatch, QuietSab())
+    cfg = S.defaults()
+    cfg["cleanup_paths"] = [str(tmp_path)]
+    finding = Finding(rule="leftover_files", severity="warning", title="junk",
+                      message="finding.leftover_files", data={"path": str(junk)})
+    assert engine._delete_path(finding, cfg, is_dry=False).state == "failed"
+    assert junk.exists()
+
+
+def test_deleting_works_inside_the_configured_directory(engine, tmp_path, monkeypatch):
+    with_sab(engine, monkeypatch, QuietSab())
     area = tmp_path / "downloads"
     area.mkdir()
     junk = area / "junk"
     junk.mkdir()
     (junk / "a.rar").write_bytes(b"\0")
+    aged(junk)
     cfg = S.defaults()
     cfg["cleanup_paths"] = [str(area)]
     finding = Finding(rule="leftover_files", severity="warning", title="junk",

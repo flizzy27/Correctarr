@@ -99,6 +99,9 @@
       "unblocklisted": "Sperre aufgehoben",
       "unblocklisted_searched": "Sperre aufgehoben, neue Suche gestartet",
       "no_episodes": "der Dienst sagt nicht, welche Folgen in dieser Datei stecken",
+      "protected_folder": "nicht gelöscht: das ist ein Ordner des Download-Programms oder ein Aufräum-Ordner selbst",
+      "downloader_unknown": "nicht gelöscht: das Download-Programm ließ sich nicht fragen, also ist nichts sicher",
+      "no_longer_debris": "nicht gelöscht: gilt inzwischen nicht mehr als Müll",
       "outside_paths": "der Pfad liegt außerhalb der eingestellten Verzeichnisse",
       "delete_failed": "konnte nicht gelöscht werden: {error}",
       "client_refused": "das Download-Programm hat abgelehnt: {error}",
@@ -796,7 +799,7 @@
     },
     "leftover_files": {
       "title": "Liegen gebliebener Download-Müll",
-      "help": "Löscht halbe RAR-Sätze, leere und fehlgeschlagene Ordner. Gelöscht wird nur, was ALLE Bedingungen erfüllt: alt genug, vom Download-Programm nicht mehr geführt, in keiner Arr-Warteschlange, kein brauchbares Video darin, innerhalb der eingestellten Ordner. Ist das Download-Programm nicht erreichbar, wird gar nichts gelöscht."
+      "help": "Löscht halbe RAR-Sätze, leere und fehlgeschlagene Ordner. Gelöscht wird nur, was ALLE Bedingungen erfüllt: alt genug, vom Download-Programm nicht mehr geführt, in keiner Arr-Warteschlange, kein brauchbares Video darin, innerhalb der eingestellten Ordner. Ist das Download-Programm nicht erreichbar, wird gar nichts gelöscht. Die Ordner des Download-Programms und die Aufräum-Ordner selbst werden nie angerührt."
     },
     "unmatched_files": {
       "title": "Datei ohne Zuordnung — ordnet sie selbst zu",

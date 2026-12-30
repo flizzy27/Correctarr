@@ -120,21 +120,63 @@ class Sab:
 
     # -- reading ---------------------------------------------------------------
     def known_names(self) -> set[str]:
-        """Every name currently tracked — queue and recent history."""
+        """Every name currently tracked — the whole queue and the whole history.
+
+        Cleanup decides on this what is debris, so a part is not enough: a
+        history that cannot be read raises rather than looking empty.
+        """
         names: set[str] = set()
-        for slot in (self.queue().get("slots") or []):
+        for slot in self._every("queue"):
             for key in ("filename", "nzb_name", "name"):
                 if slot.get(key):
                     names.add(str(slot[key]))
-        try:
-            for slot in self.history(200):
-                for key in ("name", "nzb_name", "storage"):
-                    if slot.get(key):
-                        names.add(str(slot[key]).rsplit("/", 1)[-1])
-        except SabError as e:
-            # History is a bonus, the queue is the requirement.
-            log.warning("Could not read history from %s: %s", self.name, e)
+        for slot in self._every("history"):
+            for key in ("name", "nzb_name", "storage"):
+                if slot.get(key):
+                    names.add(str(slot[key]).rsplit("/", 1)[-1])
         return names
+
+    def _every(self, mode: str, page: int = 500) -> list[dict]:
+        def read() -> list[dict]:
+            slots: list[dict] = []
+            previous = None
+            for number in range(200):
+                data = self._call(mode, start=number * page, limit=page).get(mode)
+                if not isinstance(data, dict):
+                    raise SabError(f"{self.name} did not send its {mode}")
+                batch = data.get("slots") or []
+                if batch and batch == previous:
+                    break           # the same page again: nothing further
+                slots += batch
+                if len(batch) < page:
+                    return slots
+                previous = batch
+            raise SabError(f"The {mode} of {self.name} could not be read to the end")
+        return self._once(f"every:{mode}", read)
+
+    def folders(self) -> tuple[list[str], list[str]]:
+        """The folders SABnzbd works in, and the names of its categories.
+
+        The answer to ``get_config`` holds passwords and keys: only these
+        fields are read, and none of it is logged.
+        """
+        config = self._call("get_config").get("config")
+        misc = config.get("misc") if isinstance(config, dict) else None
+        if not isinstance(misc, dict) or not misc.get("complete_dir"):
+            raise SabError(f"{self.name} did not say which folders it uses")
+        complete = str(misc["complete_dir"])
+        folders = [complete, str(misc.get("download_dir") or "")]
+        names: list[str] = []
+        for category in config.get("categories") or []:
+            name = str(category.get("name") or "")
+            if name and name != "*":
+                names.append(name)
+            # A trailing * means "no folder per job", not part of the path.
+            directory = str(category.get("dir") or "").rstrip("*")
+            if directory:
+                absolute = directory.startswith(("/", "\\")) or directory[1:2] == ":"
+                folders.append(directory if absolute else f"{complete}/{directory}")
+        return [f for f in folders if f], names
 
     def status(self) -> dict:
         # skip_dashboard is not cosmetic: without it the status call resolves

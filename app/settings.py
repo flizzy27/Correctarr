@@ -200,8 +200,8 @@ FIELDS: tuple[Field, ...] = (
     # -- cleanup ------------------------------------------------------------
     Field("trash_age_hours", "number", "cleanup", 24,
           minimum=1, maximum=720, unit="unit.hours"),
-    Field("trash_empty_hours", "number", "cleanup", 2,
-          minimum=0.5, maximum=168, step=0.5, unit="unit.hours"),
+    Field("trash_empty_hours", "number", "cleanup", 6,
+          minimum=1, maximum=168, step=0.5, unit="unit.hours"),
     Field("trash_video_mb", "number", "cleanup", 300,
           minimum=10, maximum=20000, unit="unit.mb"),
 
