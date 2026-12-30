@@ -219,7 +219,7 @@ def preview(summary: Summary | None) -> dict | None:
             "title": section.title(summary.language),
             "severity": section.severity,
             "count": len(section.findings),
-            "lines": [{"title": f.title, "action": f.action or ""}
-                      for f in section.findings],
+            "lines": [{"title": text, "action": action}
+                      for text, action, _count in section.rows(summary.language)],
         } for section in summary.groups],
     }

@@ -195,6 +195,10 @@ FIELDS: tuple[Field, ...] = (
     # judgement off and searches for ever.
     Field("search_attempts", "number", "detection", 3,
           minimum=0, maximum=50, unit="unit.attempts"),
+    # How often a file has to be reported unreadable before "blocklist and
+    # search again" runs by itself for it.
+    Field("unreadable_min_reports", "number", "detection", 3,
+          minimum=1, maximum=50, unit="unit.attempts"),
     # Empty on purpose: there is no sensible default for which audio languages
     # matter. The rule stays quiet until somebody says.
     Field("audio_languages", "text", "detection", ""),

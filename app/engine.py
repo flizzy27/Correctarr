@@ -761,6 +761,20 @@ class Engine(Actions):
                         guard.note(finding, action_taken, state=state_then)
                     continue
 
+                # "Unreadable" can be a file the service has not got round to
+                # reading. It is only thrown out by itself once it has been
+                # said often enough; a person can press the button before.
+                if finding.rule == "unreadable_file" \
+                        and verdict.action == "blocklist_and_search":
+                    needed = int(cfg.get("unreadable_min_reports", 3))
+                    times = 1 + self.store.times_found(_record_key(finding),
+                                                       _row_gap_hours(cfg))
+                    if times < needed:
+                        finding.data["_held"] = "policy.too_few_reports"
+                        finding.data["_held_params"] = {"times": times,
+                                                        "needed": needed}
+                        continue
+
                 # The last word, whichever rule this is: how often this title
                 # has been acted on, whether it came straight back after being
                 # thrown out, and whether automatic actions as a whole are
@@ -813,10 +827,10 @@ class Engine(Actions):
                         fixed += 1
                         self.store.forget_attempt("fail:" + _dedup_key(finding))
 
-            # 4. record
-            for finding in findings:
-                if finding.is_new or finding.action:
-                    self.store.record(_recordable(finding))
+            # 4. record: every finding, so that one still there carries its row
+            self.store.record_all(
+                [(_recordable(f), _record_key(f)) for f in findings],
+                _row_gap_hours(cfg))
 
             duration = int((time.monotonic() - started) * 1000)
             self.last_error = "; ".join(errors) if errors else None
@@ -1048,7 +1062,10 @@ def _dedup_key(finding: Finding) -> str:
     same source share a title, and deduplicating on that would hide the second
     one entirely.
     """
-    identifier = (finding.data.get("release") or finding.data.get("file")
+    # The release of an unreadable file is only there to blocklist it by; the
+    # file is what the finding is about.
+    identifier = (finding.rule == "unreadable_file" and finding.data.get("file")
+                  or finding.data.get("release") or finding.data.get("file")
                   or finding.data.get("path") or finding.data.get("indexer")
                   or finding.data.get("nzo_id"))
     if not identifier:
@@ -1072,13 +1089,29 @@ def identity(row: dict) -> tuple[str, str]:
     else:
         # Rows from before the message key was stored carry only the English
         # sentence, which is what the key was built from in the first place.
-        identifier = (finding.data.get("release") or finding.data.get("file")
+        identifier = (finding.rule == "unreadable_file" and finding.data.get("file")
+                      or finding.data.get("release") or finding.data.get("file")
                       or finding.data.get("path") or finding.data.get("indexer")
                       or finding.data.get("nzo_id")
                       or str(row.get("description") or "")[:120])
         seen = "|".join((finding.service, finding.rule, finding.title,
                          str(identifier)))
     return seen, "|".join((seen, finding.severity, finding.message))
+
+
+def _record_key(finding: Finding) -> str:
+    """Which row a finding belongs to: what it is about and what it says.
+
+    The same string as the dismissal key :func:`identity` builds from a row.
+    """
+    return "|".join((_dedup_key(finding), finding.severity, finding.message))
+
+
+def _row_gap_hours(cfg: dict) -> float:
+    """How long a finding may go unseen and still be the same row: the
+    reporting interval, and never less than two full passes."""
+    return max(float(cfg.get("recheck_hours", 12)),
+               2 * float(cfg.get("deep_minutes", 90)) / 60)
 
 
 class _Recordable:

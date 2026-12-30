@@ -64,6 +64,22 @@ And a single **dry run** switch stops every change at once, across every rule
 finds and touches nothing, until you have seen the findings and turned it off
 yourself.
 
+**One finding, one row.** A problem that stays open is not written down again on
+every pass: its row counts how often it was found. After a pause, or once
+something was done about it, it is a new row. In notifications and summaries,
+files that would be blocked today are one line per profile and reason with a
+count; the list itself still shows and acts on each file.
+
+**Damaged files.** `unreadable_file` can also *blocklist and search again*. It
+refuses the release the file came from and starts a search; the file is never
+deleted and is only replaced if something better is found. By hand it asks
+first; by itself it waits until the file has been reported three times
+(*Settings*).
+
+**Transcoders.** Files with `-TdarrCacheFile-` in the name belong to the program
+still writing them. No rule reads, matches or counts them, and no rule reports a
+folder holding one for removal.
+
 <details>
 <summary><strong>All 39 rules</strong></summary>
 

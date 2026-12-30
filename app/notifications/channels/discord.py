@@ -104,15 +104,15 @@ class Discord(Channel):
         fields = []
         for group in report.groups[:MAX_FIELDS]:
             lines = []
-            for finding in group.findings[:PER_GROUP]:
-                line = f"• {escape(finding.title[:70])}"
-                action = str(getattr(finding, "action", "") or "")
+            rows = group.rows(language)
+            for text, action, _count in rows[:PER_GROUP]:
+                line = f"• {escape(text[:70])}"
                 if action and not action.startswith(("DRY RUN", "FAILED")):
                     line += f"\n  ↳ *{escape(action[:60])}*"
                 lines.append(line)
-            if len(group.findings) > PER_GROUP:
+            if len(rows) > PER_GROUP:
                 lines.append(t("notify.and_more", language,
-                               count=len(group.findings) - PER_GROUP))
+                               count=sum(n for _t, _a, n in rows[PER_GROUP:])))
             value = self._fit(lines, FIELD_VALUE_LIMIT, language) or "—"
             name = f"{group.title(language)} ({len(group.findings)})"[:FIELD_NAME_LIMIT]
             if len(name) + len(value) > room:

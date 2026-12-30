@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 
 _lock = threading.RLock()
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 #: How long every action and every pause is kept. The safety guards look back a
 #: week at most; the insights look back this far, and cannot say more than is
@@ -199,6 +199,20 @@ ALTER TABLE actions ADD COLUMN state TEXT NOT NULL DEFAULT '';
 ALTER TABLE actions ADD COLUMN freed_mb REAL NOT NULL DEFAULT 0;
 """
 
+# Version 7: one row per finding that stays open. It used to be written again
+# whenever a pass acted on it or said it would, so twenty titles filled
+# hundreds of rows. ``key`` names what the row is about and says, ``times``
+# counts the passes that found it, ``at`` stays the moment it was first found.
+_M7 = """
+ALTER TABLE findings ADD COLUMN key TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN last_seen TEXT NOT NULL DEFAULT '';
+ALTER TABLE findings ADD COLUMN times INTEGER NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS idx_findings_key ON findings(key, id);
+"""
+
+#: When a row was last true: rows from before version 7 only know when it began.
+_LAST = "COALESCE(NULLIF(last_seen,''), at)"
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _M1),
     (2, _M2),
@@ -206,6 +220,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     (4, _M4),
     (5, _M5),
     (6, _M6),
+    (7, _M7),
 ]
 
 # Column mapping used when adopting a store written by a pre-release build.
@@ -227,6 +242,18 @@ _LEGACY_TABLES = {
         "zeit": "at", "dauer_ms": "duration_ms", "funde": "found",
         "behoben": "fixed", "fehler": "error", "tief": "deep"}),
 }
+
+
+def _json(data: dict) -> str:
+    return json.dumps(data, ensure_ascii=False, default=str)
+
+
+def _decoded(text: str | None) -> dict:
+    try:
+        value = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 class Store:
@@ -500,13 +527,77 @@ class Store:
         return out
 
     # -- findings --------------------------------------------------------------
-    def record(self, finding) -> None:
+    def record(self, finding, key: str = "", gap_hours: float = 0.0) -> None:
+        self.record_all([(finding, key)], gap_hours)
+
+    def record_all(self, findings: list[tuple[Any, str]], gap_hours: float = 0.0) -> None:
+        """Write findings down, one row for as long as one stays the same.
+
+        ``key`` says which finding it is. A row is carried on while the same
+        key keeps being found; after a pause of more than ``gap_hours`` it is
+        a new row. So is something that was just done about it, and so is a
+        finding still there ``gap_hours`` after somebody dealt with it.
+        """
         with _lock, self._conn() as c:
-            c.execute("INSERT INTO findings(at,service,rule,severity,title,"
-                      "description,action,data) VALUES(?,?,?,?,?,?,?,?)",
-                      (_now(), finding.service, finding.rule, finding.severity,
-                       finding.title, finding.description, finding.action,
-                       json.dumps(finding.data, ensure_ascii=False, default=str)))
+            for finding, key in findings:
+                now = datetime.now(UTC)
+                data = dict(finding.data)
+                row = self._open_row(c, key, gap_hours, now)
+                if row is None or policy.really_happened(finding.action):
+                    c.execute(
+                        "INSERT INTO findings(at,service,rule,severity,title,"
+                        "description,action,data,key,last_seen) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (now.isoformat(), finding.service, finding.rule,
+                         finding.severity, finding.title, finding.description,
+                         finding.action, _json(data), key, now.isoformat()))
+                    continue
+                if policy.really_happened(row["action"]):
+                    # Dealt with a moment ago and not gone yet: counted, and
+                    # what was done stays as it is.
+                    c.execute("UPDATE findings SET last_seen=?, times=times+1 "
+                              "WHERE id=?", (now.isoformat(), row["id"]))
+                    continue
+                before = _decoded(row["data"])
+                if finding.action is None:
+                    for name in ("_action", "_by_hand", "_acted_at"):
+                        if name in before:
+                            data[name] = before[name]
+                else:
+                    # The row keeps the day it was first found; a summary has
+                    # to know that this happened now.
+                    data["_acted_at"] = now.isoformat()
+                c.execute(
+                    "UPDATE findings SET title=?, description=?, action=?, data=?, "
+                    "last_seen=?, times=times+1 WHERE id=?",
+                    (finding.title, finding.description,
+                     finding.action or row["action"], _json(data),
+                     now.isoformat(), row["id"]))
+
+    @staticmethod
+    def _open_row(c: sqlite3.Connection, key: str, gap_hours: float,
+                  now: datetime) -> sqlite3.Row | None:
+        """The row this finding carries on, if there is one."""
+        if not key or gap_hours <= 0:
+            return None
+        row = c.execute(f"SELECT id, action, data, times, at, {_LAST} AS last "
+                        "FROM findings WHERE key=? ORDER BY id DESC LIMIT 1",
+                        (key,)).fetchone()
+        if row is None:
+            return None
+        cutoff = (now - timedelta(hours=gap_hours)).isoformat()
+        if row["last"] < cutoff:
+            return None
+        if policy.really_happened(row["action"]) \
+                and str(_decoded(row["data"]).get("_acted_at") or row["at"]) < cutoff:
+            return None
+        return row
+
+    def times_found(self, key: str, gap_hours: float) -> int:
+        """How many passes have found this one, without a pause in between."""
+        with _lock, self._conn() as c:
+            row = self._open_row(c, key, gap_hours, datetime.now(UTC))
+        return int(row["times"]) if row else 0
 
     def finding(self, finding_id: int) -> dict | None:
         """One finding, by the id the interface was handed."""
@@ -545,7 +636,7 @@ class Store:
         if fixed_only:
             sql += " AND action IS NOT NULL"
         if since:
-            sql += " AND at >= ?"
+            sql += f" AND {_LAST} >= ?"
             params.append(since)
         sql += " ORDER BY at DESC LIMIT ?"
         params.append(limit)
@@ -563,11 +654,11 @@ class Store:
         with _lock, self._conn() as c:
             if days > 0:
                 cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
-                removed += c.execute("DELETE FROM findings WHERE at < ?", (cutoff,)).rowcount
+                removed += c.execute(f"DELETE FROM findings WHERE {_LAST} < ?", (cutoff,)).rowcount
             if keep > 0:
                 removed += c.execute(
                     "DELETE FROM findings WHERE id NOT IN "
-                    "(SELECT id FROM findings ORDER BY id DESC LIMIT ?)", (keep,)).rowcount
+                    f"(SELECT id FROM findings ORDER BY {_LAST} DESC, id DESC LIMIT ?)", (keep,)).rowcount
         if removed:
             log.info("Removed %d findings", removed)
         return removed

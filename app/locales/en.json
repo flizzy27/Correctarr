@@ -81,6 +81,7 @@
       "removed": "taken out of the queue",
       "already_gone": "it had already left the queue — imported or removed, nothing left to do",
       "blocklisted": "blocklisted",
+      "searched_not_blocklisted": "search started; no grab found to blocklist",
       "blocklisted_searched": "blocklisted, new search started",
       "folder_cleared": "source folder cleared",
       "folder_cleared_searched": "source folder cleared, new search started",
@@ -99,6 +100,7 @@
       "unblocklisted": "taken off the blocklist",
       "unblocklisted_searched": "taken off the blocklist, new search started",
       "no_episodes": "the service did not say which episodes this file holds",
+      "cache_file": "not deleted: a transcoder is still writing a file in there",
       "protected_folder": "not deleted: this is one of the download client's own folders or a cleanup directory",
       "downloader_unknown": "not deleted: the download client could not be asked, so nothing is certain",
       "no_longer_debris": "not deleted: it no longer counts as debris",
@@ -299,6 +301,7 @@
     "left_for_you": "{count} that would delete are left for you.",
     "all_done": "{done} done, {failed} failed.",
     "confirm_destructive_body": "“{title}” — this cannot be undone.",
+    "confirm_unreadable_body": "“{title}” — the release this file came from will be refused from now on and a search started. The file stays; it is only replaced if something better is found.",
     "confirm_all_title": "Deal with {count} findings?",
     "confirm_all_go": "Do it for {count}"
   },
@@ -822,7 +825,7 @@
     },
     "unreadable_file": {
       "title": "File cannot be read",
-      "help": "Missing media information points at a damaged file. Fixed by rescanning it."
+      "help": "Missing media information points at a damaged file. Rescanning reads it again. Blocklist and search again refuses the release it came from and looks for another one; the file is not deleted, and it is only replaced if something better is found. By itself that runs only after the file has been reported often enough."
     },
     "below_profile": {
       "title": "Existing file would be blocked today",
@@ -1105,6 +1108,10 @@
     "search_attempts": {
       "label": "Searches before giving up on a title",
       "help": "After this many fruitless searches for the same thing, the conclusion is drawn that there is no better copy out there, and it stops being searched for by itself. It is still reported, and the button still works. Zero searches for ever."
+    },
+    "unreadable_min_reports": {
+      "label": "Reports before an unreadable file is replaced",
+      "help": "How often a file has to be reported unreadable before \"blocklist and search again\" runs by itself for it. The button works straight away."
     }
   },
   "notifications_page": {
@@ -1391,6 +1398,7 @@
     "size_unknown": "no size known for this finding",
     "not_confident_enough": "match is {confidence} certain, {needed} required",
     "confidence_unknown": "no confidence known for this finding",
+    "too_few_reports": "reported {times} of {needed} times",
     "nothing_better": "searched {tries} times already, nothing better exists",
     "failed_recently": "it failed last time — trying again in {hours} h",
     "acted_too_often": "acted on {count} times in {hours} h — waiting for a person",

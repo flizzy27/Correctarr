@@ -103,6 +103,31 @@ class Group:
     severity: str
     findings: list = field(default_factory=list)
 
+    def rows(self, language: str) -> list[tuple[str, str, int]]:
+        """The lines of this group as ``(text, action, findings in it)``.
+
+        A library that no longer fits its profile does so hundreds of files at
+        a time for the same few reasons, so those are one line per profile and
+        reason.
+        """
+        rows: dict[object, list] = {}
+        for index, finding in enumerate(self.findings):
+            key: object = index
+            if finding.rule == "below_profile":
+                key = (finding.params.get("profile"), finding.params.get("reason"))
+            rows.setdefault(key, []).append(finding)
+        out = []
+        for same in rows.values():
+            text = same[0].title
+            if len(same) > 1:
+                text = (f"{same[0].params.get('profile')}: "
+                        f"{same[0].params.get('reason')} × {len(same)}")
+                # In a section of a summary the rule is not in the heading.
+                if self.rule != same[0].rule:
+                    text = f"{t(f'rules.{same[0].rule}.title', language)}: {text}"
+            out.append((text, str(getattr(same[0], "action", "") or ""), len(same)))
+        return out
+
     def title(self, language: str) -> str:
         if self.rule in HEADINGS:
             return t(HEADINGS[self.rule], language)
@@ -155,14 +180,13 @@ class Report:
         for group in self.groups:
             symbol = f"{SYMBOLS.get(group.severity, '')} " if symbols else ""
             out.append(f"{symbol}{group.title(self.language)} ({len(group.findings)})")
-            for finding in group.findings[:per_group]:
-                line = f"• {finding.title[:64]}"
-                action = str(getattr(finding, "action", "") or "")
+            rows = group.rows(self.language)
+            for text, action, _count in rows[:per_group]:
+                line = f"• {text[:64]}"
                 if action and not action.startswith(("DRY RUN", "FAILED")):
                     line += f" → {action[:48]}"
                 out.append(line)
-            if len(group.findings) > per_group:
-                remainder += len(group.findings) - per_group
+            remainder += sum(count for _t, _a, count in rows[per_group:])
             out.append("")
         if remainder:
             out.append(t("notify.and_more", self.language, count=remainder))

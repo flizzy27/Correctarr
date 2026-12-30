@@ -132,10 +132,12 @@ export function logRow(entry, { showResult = false } = {}) {
    the button stays busy until it knows, and then says what was grabbed rather
    than that a search was started. */
 async function runFix(card, entry, action, button, onChange) {
-  if ((entry?.destructive || []).includes(action)) {
+  const asks = (entry?.confirm || []).includes(action);
+  if (asks || (entry?.destructive || []).includes(action)) {
     const sure = await confirmDialog({
       title: actionLabel(action),
-      body: `<p>${esc(t("findings_page.confirm_destructive_body", { title: entry.title }))}</p>
+      body: `<p>${esc(t(asks ? "findings_page.confirm_unreadable_body"
+                            : "findings_page.confirm_destructive_body", { title: entry.title }))}</p>
              ${subjectOf(entry) ? `<p class="subject">${esc(subjectOf(entry))}</p>` : ""}`,
       confirm: actionLabel(action), danger: true,
     });

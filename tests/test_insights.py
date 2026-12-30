@@ -199,8 +199,8 @@ def test_every_pause_is_kept_with_when_it_was_resumed(store):
 
 
 # ------------------------------------------------------------ the store
-def test_the_schema_is_at_version_six_with_the_new_columns(store):
-    assert SCHEMA_VERSION == 6
+def test_the_schema_has_the_version_six_tables_and_with_the_new_columns(store):
+    assert SCHEMA_VERSION == 7
     with store._conn() as c:
         columns = {r["name"] for r in c.execute("PRAGMA table_info(actions)")}
         tables = {r["name"] for r in c.execute(
@@ -221,7 +221,7 @@ def test_a_store_at_version_five_is_upgraded_and_keeps_its_actions(tmp_path):
     connection.close()
 
     upgraded = Store(path)
-    assert upgraded.version() == 6
+    assert upgraded.version() == SCHEMA_VERSION
     kept = upgraded.acts_since(datetime(2026, 8, 1, tzinfo=UTC))
     assert kept[0]["state"] == "" and kept[0]["freed_mb"] == 0
 

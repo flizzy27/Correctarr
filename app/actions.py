@@ -15,7 +15,7 @@ import shutil
 
 from . import compat, policy
 from .arr import Arr, ArrError, GoneError
-from .rules import ALL, Finding, judge_leftover, protected_folder
+from .rules import ALL, Finding, holds_cache_file, judge_leftover, protected_folder
 from .rules import SEARCH_GAP_HOURS as rules_gap_hours
 from .rules import _allowed_quality_ids as rules_allowed_ids
 from .rules import retune_key as rules_retune_key
@@ -86,6 +86,8 @@ class Actions:
         # A finding that was never in the queue has no entry to remove — an
         # unmatched file, for instance, left it long ago. The grab is still in
         # the history though, and marking that failed has the same effect.
+        if finding.rule == "unreadable_file":
+            return self._replace_unreadable(arr, finding, cfg, is_dry)
         if finding.entry_id is None:
             return self._blocklist_by_history(arr, finding, is_dry, search=True)
         if is_dry:
@@ -93,6 +95,32 @@ class Actions:
         arr.remove_from_queue(self._queue_id(arr, finding),
                               blocklist=True, search_again=True)
         return done("action.result.blocklisted_searched")
+
+    def _replace_unreadable(self, arr: Arr, finding: Finding, cfg: dict,
+                            is_dry: bool) -> policy.Outcome | None:
+        """Refuse the release a damaged file came from and look for another.
+
+        The file stays: the service replaces it when it finds something better,
+        and until then it is the only copy there is. Matched by the exact
+        release name, and nothing in the download client is touched.
+        """
+        item_id = finding.data.get("item_id")
+        if not item_id:
+            return None
+        if is_dry:
+            return dry("action.dry.blocklist_and_search")
+        release = str(finding.data.get("release") or "").lower()
+        blocked = False
+        if release:
+            grab = next((e for e in arr.history(500)
+                         if compat.event_is(e, compat.GRABBED)
+                         and str(e.get("sourceTitle") or "").lower() == release), None)
+            if grab:
+                arr.mark_grab_failed(grab["id"])
+                blocked = True
+        self._act_search(arr, finding, cfg, is_dry)
+        return done("action.result.blocklisted_searched" if blocked
+                    else "action.result.searched_not_blocklisted")
 
     def _queue_id(self, arr: Arr, finding: Finding) -> int:
         """The id the queue entry has *now*.
@@ -559,6 +587,8 @@ class Actions:
 
     def _refuse_delete(self, finding: Finding, path: str, cfg: dict) -> str | None:
         """Ask the download clients once more, right before deleting."""
+        if holds_cache_file(path):
+            return "action.result.cache_file"
         leftover = finding.rule == "leftover_files"
         clients = self.downloaders()
         if leftover and not clients:

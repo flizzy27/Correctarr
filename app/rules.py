@@ -57,6 +57,23 @@ log = logging.getLogger(__name__)
 BLOCKED = -900000
 
 VIDEO_SUFFIXES = (".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".wmv", ".mpg", ".mpeg")
+
+#: What a transcoder calls the file it is still writing. Only a name pattern:
+#: such a file belongs to the program writing it, so it is never read, matched,
+#: imported or counted here, and its folder is never removed.
+CACHE_MARK = "-tdarrcachefile-"
+
+
+def is_cache_file(name: str) -> bool:
+    return CACHE_MARK in str(name or "").lower()
+
+
+def holds_cache_file(path: str) -> bool:
+    """Is this, or does this folder contain, a transcoder's working file?"""
+    if is_cache_file(os.path.basename(str(path).rstrip("/\\"))):
+        return True
+    return any(is_cache_file(name)
+               for _folder, _dirs, names in os.walk(path) for name in names)
 ARCHIVE_SUFFIXES = (".rar", ".par2", ".sfv", ".nfo", ".srr", ".zip", ".7z", ".001", ".tmp")
 
 
@@ -1129,7 +1146,7 @@ def _unpack_state(candidate: dict, ctx: dict, cfg: dict) -> tuple[str, float, in
             age = (time.time() - os.path.getmtime(path)) / 3600
             for folder, _, files in os.walk(path):
                 for name in files:
-                    if not name.lower().endswith(VIDEO_SUFFIXES):
+                    if not name.lower().endswith(VIDEO_SUFFIXES) or is_cache_file(name):
                         continue
                     try:
                         if os.path.getsize(os.path.join(folder, name)) >= minimum:
@@ -1177,7 +1194,8 @@ def check_unpack_failed(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
         seen.add(folder)
         enriched = {**candidate, "_root_path": _root_path(candidate, folder, cfg)}
         state, age, videos = _unpack_state(enriched, ctx, cfg)
-        if state != "failed" or age < threshold:
+        if state != "failed" or age < threshold \
+                or holds_cache_file(enriched["_root_path"]):
             continue
         findings.append(Finding(
             rule="unpack_failed", severity="warning", service=arr.kind,
@@ -1210,7 +1228,8 @@ def check_detached_folder(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     moment anyone changed it, that was a false alarm.
     """
     path = cfg.get("path_downloads") or "/downloads"
-    reported = len(ctx.get("import_candidates", []))
+    reported = sum(1 for c in ctx.get("import_candidates", [])
+                   if not is_cache_file(c.get("relativePath")))
     if not reported:
         return []
     try:
@@ -1286,7 +1305,7 @@ def check_unmatched_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
         path = candidate.get("relativePath") or ""
         rejections = [r.get("reason", "") for r in candidate.get("rejections", [])]
         folder = _top_folder(path)
-        if not folder:
+        if not folder or is_cache_file(path):
             continue
         if "_UNPACK_" in path or "_FAILED_" in path:
             # Only taken over when unpacking is finished and a video is ready —
@@ -1556,8 +1575,11 @@ def check_leftover_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                 continue
             if not os.path.realpath(path).startswith(real_base + os.sep):
                 continue
+            if holds_cache_file(path):
+                continue
             if protected_folder(path, ctx.get("downloader_folders") or [],
                                 ctx.get("downloader_categories") or [], paths):
+                continue
                 continue
             verdict = judge_leftover(path, name, downloader_names | queue_names, cfg)
             if verdict is None:
@@ -1640,12 +1662,17 @@ def check_unreadable_file(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     for item, file_info, label in everything:
         if file_info.get("mediaInfo"):
             continue
+        data = {"item_id": item.get("id"), "file": file_info.get("relativePath"),
+                "gb": round((file_info.get("size") or 0) / 1024 ** 3, 2)}
+        # Only the release the service grabbed can be blocklisted; a renamed
+        # file name matches nothing in its history, or the wrong thing.
+        if file_info.get("sceneName"):
+            data["release"] = file_info["sceneName"]
         findings.append(Finding(
             rule="unreadable_file", severity="error", service=arr.kind,
             title=label,
             message="finding.unreadable_file",
-            data={"item_id": item.get("id"), "file": file_info.get("relativePath"),
-                  "gb": round((file_info.get("size") or 0) / 1024 ** 3, 2)},
+            data=data,
         ))
     return findings
 
@@ -2232,7 +2259,7 @@ def check_stray_files(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
             for name in names:
                 full = os.path.join(folder, name)
                 relative = os.path.relpath(full, local).replace("\\", "/")
-                if relative in own:
+                if relative in own or is_cache_file(name):
                     continue
                 kind = _stray_kind(relative)
                 if kind is None:
@@ -2913,6 +2940,8 @@ def check_profile_loop(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                 data={**base, "problem": "floor",
                       "hold": "policy.needs_a_person"}))
     return findings
+
+
 def check_size_penalty_loop(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     """A format that marks small files down heavily enough to replace them.
 
@@ -3100,7 +3129,8 @@ ALL: tuple[Rule, ...] = (
     Rule("missing_audio_language", "library", check_missing_audio_language,
          actions=(policy.REPORT, "search"), deep=True),
     Rule("unreadable_file", "library", check_unreadable_file,
-         actions=(policy.REPORT, "refresh", "search"), conditions=("max_gb",),
+         actions=(policy.REPORT, "refresh", "search", "blocklist_and_search"),
+         conditions=("max_gb",),
          deep=True),
     Rule("below_profile", "library", check_below_profile,
          actions=(policy.REPORT, "search"), deep=True),

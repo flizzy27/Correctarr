@@ -137,6 +137,8 @@ def _localise(rows: list[dict], language: str,
                 rule, _shallow_finding(row, data), configured) if offers else policy.REPORT
             row["suggested"] = suggested
             row["destructive"] = sorted(set(offers) & policy.DESTRUCTIVE)
+            row["confirm"] = [a for a in offers
+                              if (rule.name, a) in policy.NEEDS_CONFIRM]
             # Where the suggestion came from. A rule that looked at this case
             # and recommends something other than its own setting says why,
             # and that reason is only shown when its suggestion is the one
@@ -294,7 +296,8 @@ def decisions(request: Request, _: dict = Depends(require_user)):
         suggested = row.get("suggested") or policy.REPORT
         entry["actions"][suggested] = entry["actions"].get(suggested, 0) + 1
         entry["ids"].append(row["id"])
-        if suggested not in policy.DESTRUCTIVE:
+        if suggested not in policy.DESTRUCTIVE \
+                and suggested not in (row.get("confirm") or []):
             entry["safe_ids"].append(row["id"])
     ordered = sorted(grouped.values(),
                      key=lambda e: (_SEVERITY_ORDER.get(e["severity"], 3), -e["count"]))
@@ -412,7 +415,8 @@ def act_on_many(body: ActOnMany, request: Request,
         # not whether its rule could, somewhere further down its list.
         chosen = body.action or core.engine.suggested_action(
             rule, _shallow_finding(row, data), context.configured(rule))
-        if not body.allow_destructive and chosen in policy.DESTRUCTIVE:
+        if not body.allow_destructive and (chosen in policy.DESTRUCTIVE
+                                           or (rule.name, chosen) in policy.NEEDS_CONFIRM):
             skipped += 1
             continue
         rows.append(row)

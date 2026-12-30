@@ -81,6 +81,7 @@
       "removed": "aus der Warteschlange genommen",
       "already_gone": "war schon nicht mehr in der Warteschlange — importiert oder entfernt, nichts mehr zu tun",
       "blocklisted": "gesperrt",
+      "searched_not_blocklisted": "Suche gestartet; kein Download zum Sperren gefunden",
       "blocklisted_searched": "gesperrt, neue Suche gestartet",
       "folder_cleared": "Quellordner geleert",
       "folder_cleared_searched": "Quellordner geleert, neue Suche gestartet",
@@ -99,6 +100,7 @@
       "unblocklisted": "Sperre aufgehoben",
       "unblocklisted_searched": "Sperre aufgehoben, neue Suche gestartet",
       "no_episodes": "der Dienst sagt nicht, welche Folgen in dieser Datei stecken",
+      "cache_file": "nicht gelöscht: dort schreibt gerade ein Transcoder an einer Datei",
       "protected_folder": "nicht gelöscht: das ist ein Ordner des Download-Programms oder ein Aufräum-Ordner selbst",
       "downloader_unknown": "nicht gelöscht: das Download-Programm ließ sich nicht fragen, also ist nichts sicher",
       "no_longer_debris": "nicht gelöscht: gilt inzwischen nicht mehr als Müll",
@@ -299,6 +301,7 @@
     "left_for_you": "{count}, die etwas löschen würden, bleiben dir überlassen.",
     "all_done": "{done} erledigt, {failed} fehlgeschlagen.",
     "confirm_destructive_body": "„{title}“ — das lässt sich nicht rückgängig machen.",
+    "confirm_unreadable_body": "„{title}“ – das Release, aus dem diese Datei stammt, wird künftig abgelehnt und eine Suche gestartet. Die Datei bleibt; ersetzt wird sie nur, wenn etwas Besseres gefunden wird.",
     "confirm_all_title": "{count} Funde erledigen?",
     "confirm_all_go": "Für {count} ausführen"
   },
@@ -822,7 +825,7 @@
     },
     "unreadable_file": {
       "title": "Datei lässt sich nicht auslesen",
-      "help": "Fehlende Medieninformationen deuten auf eine defekte Datei hin. Behoben wird durch erneutes Einlesen."
+      "help": "Fehlende Medieninformationen deuten auf eine beschädigte Datei hin. Erneutes Einlesen liest sie noch einmal. Sperren und neu suchen lehnt das Release ab, aus dem sie stammt, und sucht ein anderes; die Datei wird nicht gelöscht und nur ersetzt, wenn etwas Besseres gefunden wird. Von selbst läuft das erst, wenn die Datei oft genug gemeldet wurde."
     },
     "below_profile": {
       "title": "Vorhandene Datei wäre heute gesperrt",
@@ -1105,6 +1108,10 @@
     "search_attempts": {
       "label": "Suchen, bis ein Titel aufgegeben wird",
       "help": "Nach so vielen erfolglosen Suchen nach derselben Sache wird geschlossen, dass es keine bessere Kopie gibt, und von allein wird nicht mehr gesucht. Gemeldet wird es weiter, und der Knopf geht auch noch. Null sucht ewig."
+    },
+    "unreadable_min_reports": {
+      "label": "Meldungen, bevor eine unlesbare Datei ersetzt wird",
+      "help": "Wie oft eine Datei als unlesbar gemeldet sein muss, bevor „sperren und neu suchen“ von selbst läuft. Der Knopf wirkt sofort."
     }
   },
   "notifications_page": {
@@ -1391,6 +1398,7 @@
     "size_unknown": "zu diesem Fund ist keine Größe bekannt",
     "not_confident_enough": "Zuordnung ist zu {confidence} sicher, verlangt sind {needed}",
     "confidence_unknown": "zu diesem Fund ist keine Sicherheit bekannt",
+    "too_few_reports": "erst {times} von {needed} Mal gemeldet",
     "nothing_better": "schon {tries}-mal gesucht, es gibt nichts Besseres",
     "failed_recently": "beim letzten Mal gescheitert — nächster Versuch in {hours} h",
     "acted_too_often": "{count}-mal in {hours} h behandelt — wartet auf einen Menschen",

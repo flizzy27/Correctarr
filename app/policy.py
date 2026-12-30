@@ -115,6 +115,10 @@ REQUIRES: dict[str, tuple[str, ...]] = {
 #: default to something cautious for any rule that offers one.
 DESTRUCTIVE = frozenset({"delete", "remove_entry"})
 
+#: Rule and action pairs that ask before they run and are left out of "do them
+#: all": nothing is deleted, but the wrong one costs a release for good.
+NEEDS_CONFIRM = frozenset({("unreadable_file", "blocklist_and_search")})
+
 #: Actions that throw something away, reversibly or not: a download taken out
 #: of the queue is gone as surely as a folder deleted from disk, and the
 #: service goes and fetches something in its place. The safety fuse counts

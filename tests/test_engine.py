@@ -512,6 +512,25 @@ def test_deleting_works_inside_the_configured_directory(engine, tmp_path, monkey
     assert not junk.exists()
 
 
+@pytest.mark.parametrize("rule", ["leftover_files", "unpack_failed"])
+def test_a_folder_holding_a_transcoder_cache_file_is_never_deleted(
+        engine, tmp_path, monkeypatch, rule):
+    """The file may appear after the finding did, or the button is older."""
+    with_sab(engine, monkeypatch, QuietSab())
+    junk = tmp_path / "junk"
+    (junk / "sub").mkdir(parents=True)
+    working = junk / "sub" / "Film-TdarrCacheFile-a1.mkv"
+    working.write_bytes(b"\0")
+    aged(junk)
+    cfg = S.defaults()
+    cfg["cleanup_paths"] = [str(tmp_path)]
+    finding = Finding(rule=rule, severity="warning", title="junk",
+                      message="finding.leftover_files", data={"path": str(junk)})
+    result = engine._delete_path(finding, cfg, is_dry=False)
+    assert result.state == "failed" and result.key == "action.result.cache_file"
+    assert working.exists()
+
+
 def test_a_dry_run_never_deletes(engine, tmp_path):
     area = tmp_path / "downloads"
     area.mkdir()

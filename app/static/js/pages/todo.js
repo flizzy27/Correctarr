@@ -114,7 +114,8 @@ function render() {
 function bulk(rows) {
   const bar = page().querySelector("[data-bulk]");
   const can = rows.filter((e) => e.id && (e.can_do || []).length
-                                 && !(e.destructive || []).includes(e.suggested));
+                                 && !(e.destructive || []).includes(e.suggested)
+                                 && !(e.confirm || []).includes(e.suggested));
   const deletes = rows.length - can.length;
   if (can.length < 2) { bar.hidden = true; return; }
   bar.hidden = false;
