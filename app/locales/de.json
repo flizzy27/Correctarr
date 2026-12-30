@@ -673,6 +673,9 @@
     "no_video": "kein Video, {count} Restdateien"
   },
   "finding": {
+    "grab_loop_repeat": "{release} wurde innerhalb von {days} Tagen {count}-mal aus verschiedenen Downloads importiert. Der Dienst hält dasselbe Release immer wieder für eine Verbesserung.",
+    "file_scores_below_release": "Die Datei hat {file} Punkte, das Release, aus dem sie stammt, {release} – dasselbe Release gilt also als Upgrade. Fehlt der Datei: {missing}. Nur an der Datei: {added}.",
+    "size_penalty_loop": "„{format}“ zieht jeder Datei bis {gb} GB {score} Punkte ab. Ein Releasename nennt keine Größe, deshalb liegt so eine Datei immer unter ihrem Release und wird neu geladen. Mindestgrößen gehören in die Qualitätsdefinitionen.",
     "wrong_year": "Das Release nennt {found}, der Titel ist aber von {expected}. Das ist ein anderer Film.",
     "wrong_title": "Der Releasename ähnelt keinem der {count} bekannten Titel dieses Films (bester Wert {percent}). Vermutlich falsch zugeordnet.",
     "profile_violation": "Nach den heutigen Regeln von „{profile}“ ist dieses Release gesperrt: {reason}. Es wurde gegriffen, bevor die Regel galt.",
@@ -757,6 +760,14 @@
     "profile_floor_unreachable": "Ein Release braucht mindestens {floor} Punkte, und mehr als {reachable} kann unter diesem Profil keines erreichen. Es wird nie etwas geholt."
   },
   "rules": {
+    "file_scores_below_release": {
+      "title": "Datei hat weniger Punkte als ihr Release",
+      "help": "Der Dienst bewertet eine Datei nach ihrem Inhalt und ein Release nach seinem Namen. So wird dasselbe Release als Upgrade erneut geladen. Größenformate zählen nicht mit. Nur melden."
+    },
+    "size_penalty_loop": {
+      "title": "Profil bestraft kleine Dateien",
+      "help": "Eine hohe Strafe für kleine Dateien drückt einen fertigen Download unter sein eigenes Release. Nur melden: Profil ändern und Mindestgrößen in den Qualitätsdefinitionen setzen."
+    },
     "wrong_year": {
       "title": "Jahr passt nicht zum Titel",
       "help": "Sperrt das Release und lässt sofort neu suchen. Namen ohne Jahr bleiben unberührt — ohne Jahr gibt es nichts zu vergleichen."
@@ -907,6 +918,10 @@
     }
   },
   "settings": {
+    "loop_repeat_days": {
+      "label": "Zeitfenster für wiederholte Importe",
+      "help": "Wird dasselbe Release in diesem Zeitraum zweimal importiert, wird es gemeldet."
+    },
     "fast_seconds": {
       "label": "Warteschlange prüfen alle",
       "help": "Der schnelle Durchlauf. Sieht nur die Warteschlange durch und dauert wenige Sekunden. Unter 20 Sekunden lässt es sich nicht stellen — die Arr-Dienste müssen auch noch arbeiten können."
@@ -1464,9 +1479,8 @@
     "language_required_label": "Nur Releases in diesen Sprachen holen",
     "language_required_help": "Aus: bevorzugt, aber nicht Bedingung. An: ein Release, dessen Name keine davon nennt, wird abgelehnt. Genau richtig, wenn du nur deutsche Filme willst.",
     "size": "Größe und Nachbessern",
-    "min_gb": "Kleinste Datei",
     "max_gb": "Größte Datei",
-    "size_help": "Null heißt keine Grenze. Was außerhalb liegt, wird abgelehnt und nicht bloß hinten einsortiert.",
+    "size_help": "Null heißt keine Grenze. Was größer ist, wird abgelehnt und nicht bloß hinten einsortiert. Mindestgrößen stellt man nicht hier ein, sondern in den Qualitätsdefinitionen von Radarr und Sonarr; die gelten dort für alle Profile.",
     "upgrade_label": "Darf eine vorhandene Datei ersetzen",
     "upgrade_help": "Nur die Auflösungsleiter hinauf, und nur einmal — nie nach Punkten. Genau das verhindert, dass dasselbe Release ewig neu geholt wird.",
     "no_services": "Erst unter Zugänge Radarr oder Sonarr eintragen.",
@@ -1532,7 +1546,7 @@
     "apply_body": "Das Profil und alle Custom Formats, die es braucht, werden in {service} angelegt.",
     "apply_note": "Kein Titel wird darauf umgestellt. Das entscheidest du unter „Im Dienst vorhanden“.",
     "per_resolution": "Pro Auflösung: Quellen und Größe",
-    "per_resolution_help": "Nur wo eine Auflösung vom Rest abweichen soll — HDTV nur bei 720p etwa, oder ein Größenfenster, das zu 2160p passt.",
+    "per_resolution_help": "Nur wo eine Auflösung vom Rest abweichen soll — HDTV nur bei 720p etwa, oder eine Höchstgröße, die zu 2160p passt.",
     "rung_sources": "Quellen bei dieser Auflösung",
     "rung_inherits": "Wie oben, bis du es änderst.",
     "rung_same": "Wie oben",
@@ -1588,9 +1602,7 @@
       "hdr": "bevorzugt größeren Farbumfang",
       "no_3d": "lehnt Releases mit zwei Bildern ab",
       "rubbish": "lehnt Cam, Screener, Disc-Abbild und Upscale ab",
-      "too_small": "lehnt alles unter {gb} GB ab",
       "too_large": "lehnt alles über {gb} GB ab",
-      "too_small_at": "lehnt {resolution}-Releases unter {gb} GB ab",
       "too_large_at": "lehnt {resolution}-Releases über {gb} GB ab",
       "source": "bevorzugt {source}",
       "dv": "bevorzugt Dolby Vision",
@@ -1607,7 +1619,6 @@
     },
     "note": {
       "language_required": "Geholt werden nur Releases, deren Name {language} nennt. Wenn Ihre Indexer überwiegend andere Sprachen führen, kommt wenig an.",
-      "size_window": "Die größte Datei ist nicht größer als die kleinste, dazwischen passt also nichts.",
       "big_files": "2160p ohne Obergrenze bedeutet auch mal Dateien von 60 GB und mehr.",
       "x265_at_1080p": "Bei 1080p ist die Ersparnis durch x265 gering, und etliche Abspielgeräte müssen es umrechnen — was schlechter aussieht als das x264 davor.",
       "dv_needs_2160p": "Dolby Vision erscheint fast nur in 2160p.",
@@ -1618,8 +1629,6 @@
       "no_quality": "Es ist keine Auflösung ausgewählt, das Profil könnte also nie etwas annehmen.",
       "cutoff_above_floor": "Das Nachbesser-Ziel ({cutoff}) liegt über der Untergrenze ({floor}). Genau daraus entstehen Download-Schleifen; das wird hier abgelehnt.",
       "floor_too_high": "Die Untergrenze ({floor}) liegt über dem Höchsten, das ein Release erreichen kann ({best}) — es würde nie etwas geholt.",
-      "impossible_size": "Die kleinste Datei ({min} GB) ist nicht kleiner als die größte ({max} GB).",
-      "impossible_size_at": "Bei {resolution} ist die kleinste Datei ({min} GB) nicht kleiner als die größte ({max} GB) — in dieser Auflösung könnte nichts genommen werden.",
       "language_without_one": "Eine Sprache wird verlangt, aber keine ist ausgewählt.",
       "bad_pattern": "Ein Muster ließ sich nicht übersetzen: {error}",
       "no_source": "Es ist keine Quelle ausgewählt, das Profil könnte also nie etwas annehmen.",

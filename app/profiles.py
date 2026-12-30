@@ -211,12 +211,11 @@ class Wish:
 
         Its own window and the global one are both written, so both apply.
         """
-        low, high = self.min_gb, self.max_gb
-        for rung, own_low, own_high in self.size_limits:
+        high = self.max_gb
+        for rung, _low, own_high in self.size_limits:
             if rung == resolution:
-                low = max(low, own_low)
                 high = min((x for x in (high, own_high) if x), default=0.0)
-        return low, high
+        return 0.0, high
 
     def tidy(self) -> Wish:
         """The same wish with anything nonsensical straightened out."""
@@ -232,10 +231,13 @@ class Wish:
                 (rung, tuple(s for s in SOURCES if s in dict(self.ladder)[rung]))
                 for rung in resolutions if rung in dict(self.ladder))
             if picked and picked != sources)
+        # Minimum sizes are dropped: a format that marks small files down makes
+        # the file score below its own release, which is then fetched again.
+        # The fields stay so that a wish saved earlier still loads.
         size_limits = tuple(
-            (rung, _gb(low), _gb(high))
-            for rung, low, high in self.size_limits
-            if rung in resolutions and (_gb(low) or _gb(high)))
+            (rung, 0.0, _gb(high))
+            for rung, _low, high in self.size_limits
+            if rung in resolutions and _gb(high))
         # One window per rung; a second one for the same rung was a mistake.
         size_limits = tuple({rung: (rung, low, high)
                              for rung, low, high in size_limits}.values())
@@ -260,7 +262,7 @@ class Wish:
             block_hardcoded_subs=bool(self.block_hardcoded_subs),
             block_retagged=bool(self.block_retagged),
             block_collections=bool(self.block_collections),
-            min_gb=_gb(self.min_gb),
+            min_gb=0.0,
             max_gb=_gb(self.max_gb),
             upgrade=bool(self.upgrade),
             allow_remux="remux" in sources or any(
@@ -848,11 +850,6 @@ def build(wish: Wish) -> Blueprint:
             conditions=[_title(COLLECTION_PATTERN)],
             why="profiles.why.collection", films_only=True))
 
-    if wish.min_gb > 0:
-        formats.append(Format(
-            name=f"Under {_tidy(wish.min_gb)} GB", score=refuse,
-            conditions=[_size(0.0, wish.min_gb)],
-            why="profiles.why.too_small", why_params={"gb": _tidy(wish.min_gb)}))
     if wish.max_gb > 0:
         formats.append(Format(
             name=f"Over {_tidy(wish.max_gb)} GB", score=refuse,
@@ -861,13 +858,7 @@ def build(wish: Wish) -> Blueprint:
     # A window of its own for a rung is a resolution condition and a size
     # condition in one format. Conditions of different kinds must all match,
     # so it refuses that size at that resolution and nowhere else.
-    for rung, low, high in wish.size_limits:
-        if low > 0:
-            formats.append(Format(
-                name=f"{rung} under {_tidy(low)} GB", score=refuse,
-                conditions=[_resolution(rung), _size(0.0, low)],
-                why="profiles.why.too_small_at",
-                why_params={"resolution": rung, "gb": _tidy(low)}))
+    for rung, _low, high in wish.size_limits:
         if high > 0:
             formats.append(Format(
                 name=f"{rung} over {_tidy(high)} GB", score=refuse,
@@ -899,8 +890,6 @@ def build(wish: Wish) -> Blueprint:
     if wish.language_required:
         notes.append(("profiles.note.language_required",
                       {"language": wish.languages[0].upper()}))
-    if wish.max_gb and wish.min_gb and wish.max_gb <= wish.min_gb:
-        notes.append(("profiles.note.size_window", {}))
     if "2160p" in wish.resolutions and not wish.limits_at("2160p")[1]:
         notes.append(("profiles.note.big_files", {}))
     if wish.codec_required:
@@ -968,17 +957,6 @@ def check(blueprint: Blueprint) -> list[tuple[str, dict]]:
     if blueprint.min_score > best:
         problems.append(("profiles.problem.floor_too_high", {
             "floor": blueprint.min_score, "best": best}))
-
-    if wish.min_gb and wish.max_gb and wish.min_gb >= wish.max_gb:
-        problems.append(("profiles.problem.impossible_size", {
-            "min": _tidy(wish.min_gb), "max": _tidy(wish.max_gb)}))
-    # The global window is written as well, so both apply at once: a rung
-    # asking for 5 GB at most under a global floor of 10 GB takes nothing.
-    for rung, _low, _high in wish.size_limits:
-        low, high = wish.limits_at(rung)
-        if low and high and low >= high:
-            problems.append(("profiles.problem.impossible_size_at", {
-                "resolution": rung, "min": _tidy(low), "max": _tidy(high)}))
 
     if wish.language_required and not wish.languages:
         problems.append(("profiles.problem.language_without_one", {}))

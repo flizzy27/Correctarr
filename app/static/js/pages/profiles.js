@@ -29,7 +29,7 @@ const DEFAULT_WISH = {
   languages: ["de"], language_required: false, colour: "sdr", edition: "none", streamers: [],
   good_groups: true, prefer_repack: true, allow_3d: false, block_rubbish: true,
   block_hardcoded_subs: true, block_retagged: true, block_collections: true,
-  min_gb: 0, max_gb: 0, upgrade: true, upgrade_until: "", ladder: {}, size_limits: {}, services: [],
+  max_gb: 0, upgrade: true, upgrade_until: "", ladder: {}, size_limits: {}, services: [],
 };
 
 export async function load(params) {
@@ -254,7 +254,7 @@ function topSources() {
 
 function rungHtml(resolution) {
   const own = wish.ladder[resolution];
-  const limits = wish.size_limits[resolution] || { min_gb: 0, max_gb: 0 };
+  const limits = wish.size_limits[resolution] || { max_gb: 0 };
   return `<div class="rung" data-rung="${esc(resolution)}">
     <h4>${esc(resolution)}</h4>
     ${formField(t("profiles_ui.rung_sources"), chips(options.sources.filter((s) => !(s === "remux" && resolution === "720p")),
@@ -262,8 +262,6 @@ function rungHtml(resolution) {
       (own ? `<button type="button" class="btn small ghost" data-rung-reset>${esc(t("profiles_ui.rung_same"))}</button>` : ""),
       own ? "" : t("profiles_ui.rung_inherits"))}
     <div class="fields compact">
-      <div class="field"><label>${esc(t("profiles_page.min_gb"))}<div class="field-row"><input type="number" min="0" max="2000" step="0.5"
-        data-rung-min value="${esc(limits.min_gb || 0)}"><span class="unit">GB</span></div></label></div>
       <div class="field"><label>${esc(t("profiles_page.max_gb"))}<div class="field-row"><input type="number" min="0" max="2000" step="0.5"
         data-rung-max value="${esc(limits.max_gb || 0)}"><span class="unit">GB</span></div></label></div>
     </div>
@@ -313,9 +311,6 @@ function formHtml() {
 
     <h3 class="sub">${esc(t("profiles_page.size"))}</h3>
     <div class="fields">
-      <div class="field"><label for="p-min">${esc(t("profiles_page.min_gb"))}</label>
-        <div class="field-row"><input type="number" id="p-min" data-w="min_gb" min="0" max="2000" step="0.5"
-          value="${esc(wish.min_gb)}"><span class="unit">GB</span></div></div>
       <div class="field"><label for="p-max">${esc(t("profiles_page.max_gb"))}</label>
         <div class="field-row"><input type="number" id="p-max" data-w="max_gb" min="0" max="2000" step="0.5"
           value="${esc(wish.max_gb)}"><span class="unit">GB</span></div>
@@ -382,11 +377,8 @@ async function drawBuild(body) {
   form.addEventListener("change", (event) => {
     const input = event.target;
     const rung = input.closest("[data-rung]")?.dataset.rung;
-    if (rung && (input.matches("[data-rung-min]") || input.matches("[data-rung-max]"))) {
-      const box = input.closest("[data-rung]");
-      wish.size_limits = { ...wish.size_limits, [rung]: {
-        min_gb: Number(box.querySelector("[data-rung-min]").value) || 0,
-        max_gb: Number(box.querySelector("[data-rung-max]").value) || 0 } };
+    if (rung && input.matches("[data-rung-max]")) {
+      wish.size_limits = { ...wish.size_limits, [rung]: { max_gb: Number(input.value) || 0 } };
       refresh();
       return;
     }

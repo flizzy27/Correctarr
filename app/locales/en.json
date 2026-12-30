@@ -673,6 +673,9 @@
     "no_video": "no video, {count} leftover files"
   },
   "finding": {
+    "grab_loop_repeat": "{release} was imported {count} times from separate downloads within {days} days. The service keeps taking the same release for an upgrade.",
+    "file_scores_below_release": "The file scores {file}, the release it came from {release}, so the same release counts as an upgrade. Missing from the file: {missing}. Only on the file: {added}.",
+    "size_penalty_loop": "“{format}” takes {score} points from any file of {gb} GB or smaller. A release name carries no size, so such a file always scores below its release and is fetched again. Minimum sizes belong in the quality definitions.",
     "wrong_year": "The release says {found}, but the title is from {expected}. That is a different item.",
     "wrong_title": "The release name resembles none of the {count} known titles for this item (best match {percent}). Probably matched to the wrong thing.",
     "profile_violation": "Under today's rules of \"{profile}\" this release is blocked: {reason}. It was grabbed before the rule existed.",
@@ -757,6 +760,14 @@
     "profile_floor_unreachable": "A release needs at least {floor} points to be grabbed, and the most any release can score under this profile is {reachable}. Nothing will ever be grabbed."
   },
   "rules": {
+    "file_scores_below_release": {
+      "title": "A file scores lower than its release",
+      "help": "The service scores a file by what is inside it and a release by its name, so the same release can be downloaded again as an upgrade. Size formats are left out. Reports only."
+    },
+    "size_penalty_loop": {
+      "title": "A profile marks small files down",
+      "help": "A heavy penalty for small files makes a finished download score below its own release. Reports only: change the profile, and set minimum sizes in the quality definitions."
+    },
     "wrong_year": {
       "title": "Year does not match the title",
       "help": "Blocklists the release and searches again immediately. Names without a year are left alone — there is nothing to compare."
@@ -907,6 +918,10 @@
     }
   },
   "settings": {
+    "loop_repeat_days": {
+      "label": "Window for repeated imports",
+      "help": "The same release imported twice within this period is reported."
+    },
     "fast_seconds": {
       "label": "Check the queue every",
       "help": "The fast pass. Walks the queue only and takes a few seconds. It cannot be set below 20 seconds — the Arr services have work to do as well."
@@ -1464,9 +1479,8 @@
     "language_required_label": "Only grab releases in these languages",
     "language_required_help": "Off: preferred but not required. On: a release whose name does not say one of them is refused. Use it if you only want German.",
     "size": "Size and upgrades",
-    "min_gb": "Smallest file",
     "max_gb": "Largest file",
-    "size_help": "Zero means no limit. Anything outside the window is refused, not merely ranked last.",
+    "size_help": "Zero means no limit. Anything larger is refused, not merely ranked last. Minimum sizes are not set here: put them in the quality definitions of Radarr and Sonarr, which apply to every profile there.",
     "upgrade_label": "May replace a file it already has",
     "upgrade_help": "Only up the resolution ladder, and only once — never on score. That is what stops it grabbing the same release for ever.",
     "no_services": "Add Radarr or Sonarr under Services first.",
@@ -1532,7 +1546,7 @@
     "apply_body": "The profile and every custom format it needs are written into {service}.",
     "apply_note": "No title is moved onto it. That is up to you, under “In the service now”.",
     "per_resolution": "Per resolution: sources and size",
-    "per_resolution_help": "Only where one resolution should differ from the rest — HDTV only at 720p, say, or a size window that fits 2160p.",
+    "per_resolution_help": "Only where one resolution should differ from the rest — HDTV only at 720p, say, or a size limit that fits 2160p.",
     "rung_sources": "Sources at this resolution",
     "rung_inherits": "The same as above until you change it.",
     "rung_same": "Same as above",
@@ -1588,9 +1602,7 @@
       "hdr": "prefers a wider range of colour",
       "no_3d": "refuses releases with two pictures in them",
       "rubbish": "refuses cam, screener, disc image and upscale",
-      "too_small": "refuses anything under {gb} GB",
       "too_large": "refuses anything over {gb} GB",
-      "too_small_at": "refuses {resolution} releases under {gb} GB",
       "too_large_at": "refuses {resolution} releases over {gb} GB",
       "source": "prefers {source}",
       "dv": "prefers Dolby Vision",
@@ -1607,7 +1619,6 @@
     },
     "note": {
       "language_required": "Only releases whose name states {language} will be grabbed. If your indexers mostly carry other languages, little will arrive.",
-      "size_window": "The largest file is not larger than the smallest one, so nothing can fit between them.",
       "big_files": "2160p without an upper size limit can mean files of 60 GB and more.",
       "x265_at_1080p": "At 1080p the saving from x265 is small, and a fair number of players have to transcode it — which looks worse than the x264 it replaced.",
       "dv_needs_2160p": "Dolby Vision is almost only released at 2160p.",
@@ -1618,8 +1629,6 @@
       "no_quality": "No resolution is selected, so there is nothing the profile could ever accept.",
       "cutoff_above_floor": "The upgrade target ({cutoff}) is above the floor ({floor}). That is what causes download loops and is refused here.",
       "floor_too_high": "The floor ({floor}) is higher than the best a release could score ({best}), so nothing would ever be grabbed.",
-      "impossible_size": "The smallest file ({min} GB) is not smaller than the largest ({max} GB).",
-      "impossible_size_at": "At {resolution} the smallest file ({min} GB) is not smaller than the largest ({max} GB), so nothing at that resolution could be taken.",
       "language_without_one": "A language is required but none is selected.",
       "bad_pattern": "A pattern could not be compiled: {error}",
       "no_source": "No source is selected, so there is nothing the profile could ever accept.",

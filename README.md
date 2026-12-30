@@ -40,7 +40,7 @@ Three ways, at the same time:
 
 ## The rules
 
-**37 rules across six categories.** For each one you decide what happens when
+**39 rules across six categories.** For each one you decide what happens when
 it finds something — not just on or off:
 
 | | |
@@ -65,7 +65,7 @@ finds and touches nothing, until you have seen the findings and turned it off
 yourself.
 
 <details>
-<summary><strong>All 37 rules</strong></summary>
+<summary><strong>All 39 rules</strong></summary>
 
 ### Queue
 | Rule | What it finds | Default action |
@@ -77,7 +77,7 @@ yourself.
 | `stalled` | A started download stopped moving | Report only |
 | `premature_grab` | A release for something that is not out yet | Report only |
 | `collection_pack` | A box set, when one film was asked for *(Radarr)* | ***Blocklist and search again*** |
-| `grab_loop` | The same title is grabbed over and over | Report only |
+| `grab_loop` | The same title is grabbed over and over, or the same release is imported again from a second download | Report only |
 | `stuck_in_queue` | Blocked, failed or waiting for hours, whatever the cause — with the service's own words and the fix they call for | *Do what the finding suggests* |
 
 ### Import
@@ -95,6 +95,7 @@ yourself.
 | `missing_audio_language` | Existing file lacks the wanted audio language | Report only |
 | `unreadable_file` | File cannot be read | Report only |
 | `below_profile` | Existing file would be blocked today | Report only |
+| `file_scores_below_release` | The file scores lower than its own release, so that release counts as an upgrade | Report only |
 | `missing_items` | Monitored and released, but no file | Report only |
 | `cutoff_unmet` | Present, but below the quality that was asked for | Report only |
 | `season_gaps` | A season that is only partly there *(Sonarr)* | Report only |
@@ -124,6 +125,7 @@ yourself.
 | Rule | What it finds | Default action |
 |---|---|---|
 | `profile_loop` | A quality profile that makes the service fetch the same thing again | ***Stop upgrading on score*** |
+| `size_penalty_loop` | A profile marks small files down hard enough to replace them forever | Report only |
 | `service_health` | The service reports a problem about itself | Report only |
 | `disk_space` | Free space is running low | Report only |
 | `api_changes` | The service marked a call this makes as on its way out | Report only |
@@ -251,6 +253,11 @@ edition, which groups, what size, may a file be replaced — and Correctarr
 writes the profile and every custom format behind it into Radarr and Sonarr.
 Beside the form is the whole plan: every format, what it is worth, and why it
 is there. Nothing is written until you say so.
+
+A profile sets largest sizes only. A release name carries no size, so a format
+that marks small files down makes a finished download score below its own release
+and fetches it again; minimum sizes belong in the quality definitions of Radarr
+and Sonarr.
 
 Two details worth having: asking for Dolby Vision also **refuses it when there
 is no HDR10 layer underneath**, because that plays green on a television that

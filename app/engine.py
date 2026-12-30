@@ -181,6 +181,7 @@ class Engine(Actions):
             "disk_space": [],
             "root_folders": [],
             "history": [],
+            "imports": [],
             "store": self.store,
         }
 
@@ -196,6 +197,8 @@ class Engine(Actions):
             safe("root folders", arr.root_folders, "root_folders")
         if enabled("grab_loop") or (deep and enabled("profile_loop")):
             safe("history", lambda: arr.history(500), "history")
+        if deep and enabled("grab_loop"):
+            safe("import history", arr.imports, "imports")
         if deep and enabled("missing_items"):
             safe("missing items", arr.missing, "missing")
         if deep and enabled("cutoff_unmet"):
@@ -204,7 +207,8 @@ class Engine(Actions):
         library_rules = ("missing_audio_language", "unreadable_file",
                          "below_profile", "grab_loop", "wrong_title",
                          "season_gaps", "series_incomplete", "stale_blocklist",
-                         "cutoff_unmet", "profile_loop", "stray_files")
+                         "cutoff_unmet", "profile_loop", "stray_files",
+                         "file_scores_below_release")
         if deep and any(enabled(n) for n in library_rules):
             safe("item list", arr.items, "items")
 
@@ -224,7 +228,8 @@ class Engine(Actions):
         # series on every deep pass, and that rule is on by default.
         needs_files = any(enabled(n) for n in ("missing_audio_language",
                                                "unreadable_file", "below_profile",
-                                               "stray_files"))
+                                               "stray_files",
+                                               "file_scores_below_release"))
         if deep and arr.kind == "sonarr" and needs_files and ctx["items"]:
             ids = [i["id"] for i in ctx["items"] if i.get("id")]
             safe("episode files", lambda: arr.files(ids), "files")

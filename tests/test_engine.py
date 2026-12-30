@@ -52,6 +52,9 @@ class FakeArr:
     def custom_formats(self):
         return []
 
+    def imports(self):
+        return []
+
     def health(self):
         return []
 

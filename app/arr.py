@@ -371,6 +371,24 @@ class Arr:
         """Minimum, preferred and maximum size per quality, in MB a minute."""
         return self._call("GET", "qualitydefinition") or []
 
+    #: How many import events the slow loop check reads at most.
+    IMPORTS_MOST = 5000
+
+    def imports(self) -> list[dict]:
+        """Import events only, newest first, much further back than :meth:`history`.
+
+        Number 3 means "imported" in both services, so it is safe to filter on;
+        the caller still checks the name of every event.
+        """
+        return self._once("imports", lambda: self._pages(
+            "history", {"eventType": compat.IMPORTED[1], "sortKey": "date",
+                        "sortDirection": "descending"},
+            page_size=1000, most=self.IMPORTS_MOST))
+
+    def parse(self, title: str) -> dict:
+        """What the service makes of a release name: title and custom formats."""
+        return self._call("GET", "parse", params={"title": title}) or {}
+
     def history_since(self, since: str) -> list[dict]:
         """Every history entry after an ISO date, unpaged.
 

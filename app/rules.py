@@ -39,11 +39,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 from . import compat, languages, packs, policy, years
-from .arr import Arr
+from .arr import Arr, ArrError
 from .i18n import t
 from .indexers import UNKNOWN_TO_PROWLARR, rank_deviation
 from .matching import match
-from .scoring import matched, refused, score
+from .scoring import (
+    checkable,
+    has_size_condition,
+    matched,
+    refused,
+    score,
+    small_file_ceiling,
+)
 
 log = logging.getLogger(__name__)
 
@@ -737,7 +744,41 @@ def check_grab_loop(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
             data={"grabs": count, "last": last_seen.get(item_id, ""),
                   "item_id": item_id},
         ))
-    return findings
+    return findings + _reimports(arr, ctx, cfg, items)
+
+
+def _reimports(arr: Arr, ctx: dict, cfg: dict, items: dict) -> list[Finding]:
+    """The slow loop: one release imported again from a second download.
+
+    Counted by download id. A season pack, a sample or a release in several
+    parts produces several import events out of one download.
+    """
+    days = int(cfg.get("loop_repeat_days", 90))
+    downloads: dict[tuple, set[str]] = {}
+    names: dict[tuple, str] = {}
+    for entry in ctx.get("imports", []):
+        if not compat.event_is(entry, compat.IMPORTED):
+            continue
+        age = _age_minutes(entry.get("date"))
+        item_id = entry.get("movieId") or entry.get("seriesId")
+        release = str(entry.get("sourceTitle") or "").strip()
+        download = str(entry.get("downloadId") or "").lower()
+        if age is None or age > days * 1440 or not (item_id and release and download):
+            continue
+        key = (item_id, release.lower(), entry.get("episodeId"))
+        downloads.setdefault(key, set()).add(download)
+        names[key] = release
+    worst: dict[tuple, tuple[int, str]] = {}
+    for key, ids in downloads.items():
+        if len(ids) >= 2 and len(ids) > worst.get(key[:2], (0, ""))[0]:
+            worst[key[:2]] = (len(ids), names[key])
+    return [Finding(
+        rule="grab_loop", severity="warning", service=arr.kind,
+        title=items.get(item_id, {}).get("title", f"ID {item_id}"),
+        message="finding.grab_loop_repeat",
+        params={"release": release, "count": count, "days": days},
+        data={"release": release, "imports": count, "item_id": item_id},
+    ) for (item_id, _name), (count, release) in worst.items()]
 
 
 # ---------------------------------------------------------------------------
@@ -1659,6 +1700,72 @@ def check_below_profile(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                     "reason": ", ".join(without_size), **said},
             data={"item_id": item.get("id"), "file": name, "score": total,
                   "hits": hits, **noted},
+        ))
+    return findings
+
+
+def check_file_scores_below_release(arr: Arr, ctx: dict,
+                                    cfg: dict) -> list[Finding]:
+    """The file is scored lower than the release it came from.
+
+    The service scores a file on disk by what is inside it, a release by its
+    name. When a release says TrueHD and the first audio track is AC3, the
+    same release counts as an upgrade over itself and is fetched again.
+
+    Size formats are left out on both sides: a name carries no size, so the
+    service cannot score them when it is only given the name.
+
+    One request per library file would be hundreds per pass, so the names are
+    scored here first and only the candidates are put to the service.
+    """
+    profiles = {p["id"]: p for p in ctx.get("profiles") or []}
+    formats = {f["name"]: f for f in ctx.get("formats") or []}
+    sized = {name for name, f in formats.items() if has_size_condition(f)}
+    answerable = {name for name, f in formats.items() if checkable(f)}
+    findings = []
+    for item, file_info, label in _library_files(arr, ctx):
+        profile = profiles.get(item.get("qualityProfileId"))
+        release = file_info.get("sceneName")
+        score = file_info.get("customFormatScore")
+        if not profile or not release or score is None:
+            continue
+        weights = {str(i.get("name")): int(i.get("score") or 0)
+                   for i in profile.get("formatItems") or []}
+        in_file = {str(f.get("name")) for f in file_info.get("customFormats") or []}
+        of_file = int(score) - sum(weights.get(n, 0) for n in in_file & sized)
+        in_file = {n for n in in_file - sized if weights.get(n)}
+        threshold = max(1, int(profile.get("minUpgradeFormatScore") or 0))
+
+        entry = {"title": release, "quality": file_info.get("quality"), "movie": item}
+        guess = {n for n, _w in matched(entry, profile, formats)} - sized
+        if (sum(weights[n] for n in guess)
+                - sum(weights[n] for n in in_file & answerable)) < threshold:
+            continue
+
+        try:
+            answer = arr.parse(release)
+        except ArrError as e:
+            log.warning("Could not parse %s on %s: %s", release, arr.name, e)
+            continue
+        owner = answer.get("movie") or answer.get("series") or {}
+        if owner.get("id") != item.get("id") or "customFormats" not in answer:
+            continue
+        parsed = {str(f.get("name")) for f in answer["customFormats"] or []}
+        parsed = {n for n in parsed - sized if weights.get(n)}
+        of_release = sum(weights[n] for n in parsed)
+        if of_release - of_file < threshold:
+            continue
+        missing = [f"{n} ({weights[n]:+})" for n in sorted(parsed - in_file)]
+        added = [f"{n} ({weights[n]:+})" for n in sorted(in_file - parsed)]
+        findings.append(Finding(
+            rule="file_scores_below_release", severity="warning",
+            service=arr.kind, title=label,
+            message="finding.file_scores_below_release",
+            params={"file": of_file, "release": of_release,
+                    "missing": ", ".join(missing) or "\u2013",
+                    "added": ", ".join(added) or "\u2013"},
+            data={"item_id": item.get("id"), "release": release,
+                  "score": of_file, "release_score": of_release},
         ))
     return findings
 
@@ -2806,6 +2913,36 @@ def check_profile_loop(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
                 data={**base, "problem": "floor",
                       "hold": "policy.needs_a_person"}))
     return findings
+def check_size_penalty_loop(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
+    """A format that marks small files down heavily enough to replace them.
+
+    A release name carries no size, so the release is scored without the
+    penalty, the file it becomes is scored with it, and the difference reads
+    as an upgrade every time.
+    """
+    formats = {f.get("name"): f for f in ctx.get("formats") or []}
+    findings = []
+    for profile in ctx.get("profiles") or []:
+        threshold = max(1, int(profile.get("minUpgradeFormatScore") or 0))
+        name = str(profile.get("name") or profile.get("id"))
+        for item in profile.get("formatItems") or []:
+            score = int(item.get("score") or 0)
+            if score > -threshold:
+                continue
+            ceiling = small_file_ceiling(formats.get(item.get("name")) or {})
+            if ceiling is None:
+                continue
+            findings.append(Finding(
+                rule="size_penalty_loop", severity="warning", service=arr.kind,
+                title=name, message="finding.size_penalty_loop",
+                params={"format": item.get("name"), "score": score,
+                        "gb": f"{ceiling:g}"},
+                data={"profile_id": profile.get("id"), "profile": name,
+                      "format": item.get("name")},
+            ))
+    return findings
+
+
 def check_api_changes(arr: Arr, ctx: dict, cfg: dict) -> list[Finding]:
     """The service has marked part of the API this uses as replaced.
 
@@ -2967,6 +3104,8 @@ ALL: tuple[Rule, ...] = (
          deep=True),
     Rule("below_profile", "library", check_below_profile,
          actions=(policy.REPORT, "search"), deep=True),
+    Rule("file_scores_below_release", "library",
+         check_file_scores_below_release, deep=True),
     Rule("missing_items", "library", check_missing_items,
          actions=(policy.REPORT, "search"), deep=True),
     # Searching for every title below its cutoff at once is a great many
@@ -3026,6 +3165,7 @@ ALL: tuple[Rule, ...] = (
     Rule("profile_loop", "system", check_profile_loop,
          actions=(policy.REPORT, "retune_profile"),
          default_action="retune_profile", deep=True),
+    Rule("size_penalty_loop", "system", check_size_penalty_loop, deep=True),
     Rule("service_health", "system", check_service_health),
     Rule("disk_space", "system", check_disk_space),
     # Reporting only on purpose, and permanently: the thing that needs

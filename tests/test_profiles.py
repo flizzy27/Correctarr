@@ -74,9 +74,15 @@ def test_asking_for_no_resolution_at_all_is_refused():
     assert "profiles.problem.no_quality" in dict(profiles.check(plan))
 
 
-def test_a_size_window_nothing_fits_through_is_refused():
-    plan = profiles.build(wish(min_gb=30, max_gb=10))
-    assert "profiles.problem.impossible_size" in dict(profiles.check(plan))
+def test_no_format_marks_a_small_file_down():
+    """Wishes saved earlier still carry minimum sizes. They load, and are not
+    written: such a format makes a file score below its own release."""
+    saved = {"name": "Old", "resolutions": ["1080p"], "min_gb": 30, "max_gb": 10,
+             "size_limits": {"1080p": {"min_gb": 5, "max_gb": 8}}}
+    plan = profiles.build(profiles.wish_from(saved))
+    assert not [f.name for f in plan.formats if "under" in f.name.lower()]
+    assert plan.wish.limits_at("1080p") == (0.0, 8)
+    assert not profiles.check(plan)
 
 
 # ---------------------------------------------------------------------------
@@ -675,9 +681,8 @@ def test_a_size_window_can_be_set_per_resolution():
     assert kinds["ResolutionSpecification"] == {"value": 2160}
     assert kinds["SizeSpecification"] == {"min": 60.0, "max": 2000.0}
     assert over.score < 0
-    assert "2160p under 20 GB" in by_name
+    assert "2160p under 20 GB" not in by_name
     assert "1080p over 15 GB" in by_name
-    assert "1080p under 0 GB" not in by_name
     assert not profiles.check(plan)
 
 
@@ -687,18 +692,7 @@ def test_a_window_for_a_resolution_that_was_not_asked_for_is_dropped():
     assert tidy.size_limits == ()
 
 
-def test_a_window_per_resolution_nothing_fits_through_is_refused():
-    plan = profiles.build(wish(size_limits=(("1080p", 20, 10),)))
-    assert "profiles.problem.impossible_size_at" in dict(profiles.check(plan))
-
-
 def test_the_global_window_and_the_one_per_resolution_both_apply():
-    """Both are written, so a rung asking for 5 GB at most under a global
-    floor of 10 GB takes nothing at all."""
-    answers = wish(min_gb=10, size_limits=(("1080p", 0, 5),))
-    assert answers.tidy().limits_at("1080p") == (10, 5)
-    assert "profiles.problem.impossible_size_at" in dict(
-        profiles.check(profiles.build(answers)))
     assert wish(max_gb=30, size_limits=(("1080p", 0, 50),)).tidy().limits_at(
         "1080p") == (0, 30)
 

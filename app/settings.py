@@ -171,6 +171,8 @@ FIELDS: tuple[Field, ...] = (
           minimum=2, maximum=50, unit="unit.grabs"),
     Field("loop_hours", "number", "detection", 12,
           minimum=1, maximum=168, unit="unit.hours"),
+    Field("loop_repeat_days", "number", "detection", 90,
+          minimum=7, maximum=365, unit="unit.days"),
     Field("disk_threshold_gb", "number", "detection", 250,
           minimum=1, maximum=10000, unit="unit.gb"),
     Field("give_up_hours", "number", "detection", 6,

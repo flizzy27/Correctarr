@@ -181,6 +181,31 @@ def format_matches(custom_format: dict, release: dict) -> bool:
     return bool(required or optional)
 
 
+def has_size_condition(custom_format: dict) -> bool:
+    return any(s.get("implementation") == "SizeSpecification"
+               for s in custom_format.get("specifications") or [])
+
+
+def checkable(custom_format: dict) -> bool:
+    """Can :func:`format_matches` answer for this format at all?"""
+    return all(s.get("implementation") in CHECKABLE
+               for s in custom_format.get("specifications") or [])
+
+
+def small_file_ceiling(custom_format: dict) -> float | None:
+    """The size in GB at or under which this format catches a file, if it does."""
+    for spec in custom_format.get("specifications") or []:
+        if spec.get("implementation") != "SizeSpecification" or spec.get("negate"):
+            continue
+        low, high = _field(spec, "min"), _field(spec, "max")
+        try:
+            if float(low or 0) == 0 and float(high or 0) > 0:
+                return float(high)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def release_from_entry(entry: dict) -> dict:
     """Reduce a queue entry to the fields the conditions look at."""
     quality = (entry.get("quality") or {}).get("quality") or {}

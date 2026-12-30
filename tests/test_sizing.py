@@ -19,7 +19,8 @@ from app.api import core, jobs, library
 
 GB = sizing.GB
 MB = sizing.MB
-NOW = datetime(2026, 9, 30, 12, tzinfo=UTC)
+# Relative to today: the storage pages only look back so far.
+NOW = datetime.now(UTC).replace(microsecond=0)
 
 
 def definition(name, minimum=0, preferred=1990, maximum=2000):
@@ -265,7 +266,7 @@ def test_a_profile_built_here_is_read_back_the_way_it_was_meant():
     profile = {"minFormatScore": plan.min_score, "formatItems": items}
     limits = sizing.profile_limits(profile, formats,
                                    ["bluray-1080p", "bluray-2160p"])
-    assert limits == {"bluray-1080p": (0.0, 0.0), "bluray-2160p": (15.0, 60.0)}
+    assert limits == {"bluray-1080p": (0.0, 0.0), "bluray-2160p": (0.0, 60.0)}
 
 
 # ---------------------------------------------------------------------------

@@ -1062,3 +1062,130 @@ def test_the_box_set_finding_carries_what_the_action_needs():
     assert found[0].entry_id == entry["id"]
     assert found[0].data["item_id"] == 1
     assert found[0].data["release"] == entry["title"]
+
+
+# ===========================================================================
+# Download loops
+# ===========================================================================
+def _spec(implementation, **fields):
+    return {"implementation": implementation, "negate": False, "required": False,
+            "fields": [{"name": k, "value": v} for k, v in fields.items()]}
+
+
+LOOP_FORMATS = [
+    {"name": "TrueHD", "specifications": [
+        _spec("ReleaseTitleSpecification", value="truehd")]},
+    {"name": "Under 5 GB", "specifications": [
+        _spec("SizeSpecification", min=0, max=5)]},
+]
+LOOP_PROFILE = {"id": 1, "name": "HD", "minUpgradeFormatScore": 100, "formatItems": [
+    {"name": "TrueHD", "score": 500}, {"name": "AC3", "score": -145000},
+    {"name": "Under 5 GB", "score": -3000}]}
+
+
+class ParsingArr(FakeArr):
+    def __init__(self, formats, item_id=1, kind="radarr"):
+        super().__init__(kind=kind)
+        self.asked = []
+        self.answer = {("movie" if kind == "radarr" else "series"): {"id": item_id},
+                       "customFormats": [{"name": n} for n in formats]}
+
+    def parse(self, title):
+        self.asked.append(title)
+        return self.answer
+
+
+def loop_ctx(score, in_file, release="X.2018.TrueHD.1080p"):
+    return {"profiles": [LOOP_PROFILE], "formats": LOOP_FORMATS, "items": [{
+        "id": 1, "title": "X", "qualityProfileId": 1, "movieFile": {
+            "sceneName": release, "customFormatScore": score,
+            "customFormats": [{"name": n} for n in in_file]}}]}
+
+
+def test_a_file_scoring_below_its_release_names_what_differs():
+    arr = ParsingArr(["TrueHD"])
+    found = rules.check_file_scores_below_release(
+        arr, loop_ctx(-145000, ["AC3"]), config())
+    assert len(found) == 1
+    assert found[0].params["missing"] == "TrueHD (+500)"
+    assert found[0].params["added"] == "AC3 (-145000)"
+
+
+def test_a_file_scoring_below_its_release_is_found_on_a_series_too():
+    ctx = loop_ctx(0, [])
+    movie_file = ctx["items"][0].pop("movieFile")
+    ctx["files"] = [{**movie_file, "seriesId": 1}]
+    found = rules.check_file_scores_below_release(
+        ParsingArr(["TrueHD"], kind="sonarr"), ctx, config())
+    assert len(found) == 1
+
+
+def test_a_size_penalty_is_not_part_of_the_comparison():
+    """/parse knows no size, so the penalty is only ever on the file."""
+    arr = ParsingArr(["TrueHD"])
+    ctx = loop_ctx(-2500, ["TrueHD", "Under 5 GB"])
+    assert rules.check_file_scores_below_release(arr, ctx, config()) == []
+    assert arr.asked == []
+
+
+def test_only_candidates_are_put_to_the_service():
+    arr = ParsingArr(["TrueHD"])
+    assert rules.check_file_scores_below_release(
+        arr, loop_ctx(500, ["TrueHD"]), config()) == []
+    assert arr.asked == []
+
+
+@pytest.mark.parametrize("arr", [ParsingArr(["TrueHD"], item_id=2), ParsingArr([])])
+def test_no_verdict_for_another_title_or_an_unconfirmed_candidate(arr):
+    assert rules.check_file_scores_below_release(
+        arr, loop_ctx(0, []), config()) == []
+    assert arr.asked
+
+
+def test_no_verdict_without_a_scene_name():
+    arr = ParsingArr(["TrueHD"])
+    assert rules.check_file_scores_below_release(
+        arr, loop_ctx(0, [], release=None), config()) == []
+
+
+def _import(download, days=1, episode=None, release="X.2018.1080p"):
+    moment = time.time() - days * 86400
+    return {"eventType": "downloadFolderImported", "movieId": 1,
+            "episodeId": episode, "sourceTitle": release, "downloadId": download,
+            "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(moment))}
+
+
+def test_one_release_imported_from_two_downloads_is_a_slow_loop():
+    ctx = {"items": [{"id": 1, "title": "X"}],
+           "imports": [_import("a", 1), _import("b", 60)]}
+    found = check_grab_loop(FakeArr(), ctx, config())
+    assert [f.params["count"] for f in found] == [2]
+
+
+def test_several_imports_from_one_download_are_not_a_loop():
+    ctx = {"imports": [_import("a", episode=1), _import("a", episode=2),
+                       _import("A", episode=1)]}
+    assert check_grab_loop(FakeArr(), ctx, config()) == []
+
+
+def test_an_import_outside_the_window_does_not_count():
+    ctx = {"imports": [_import("a", 1), _import("b", 100)]}
+    assert check_grab_loop(FakeArr(), ctx, config(loop_repeat_days=90)) == []
+
+
+def _size_penalty(score, low=0, high=5):
+    return {"profiles": [{**LOOP_PROFILE, "formatItems": [
+        {"name": "Small", "score": score}]}], "formats": [{"name": "Small",
+            "specifications": [_spec("SizeSpecification", min=low, max=high)]}]}
+
+
+def test_a_heavy_penalty_for_small_files_is_reported():
+    found = rules.check_size_penalty_loop(FakeArr(), _size_penalty(-100), config())
+    assert len(found) == 1
+    assert "5 GB" in found[0].describe("en")
+
+
+@pytest.mark.parametrize("ctx", [
+    _size_penalty(-99), _size_penalty(-500, low=40, high=2000), _size_penalty(500)])
+def test_other_size_formats_are_left_alone(ctx):
+    assert rules.check_size_penalty_loop(FakeArr(), ctx, config()) == []
